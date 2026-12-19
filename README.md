@@ -1,15 +1,14 @@
 # Flint: OpenUI inside apps that never asked for it
 
-A keyboard is the one thing iOS lets you put inside every other app's text field. So ours stops typing and becomes a live OpenUI screen: in WhatsApp, Instagram, Slack, Apple Maps, even ChatGPT's prompt box.
+A keyboard is the one thing iOS lets you put inside every other app's text field. So ours stops typing and becomes a live OpenUI screen, right under whatever text field you are in: Messages, Apple Maps, or any other app.
 
 **The keyboard is the app.**
 
-![In WhatsApp, the Flint keys slide together and become three real restaurants](Brand/readme/hero.gif)
+![In Messages, a tap on the spark turns the Flint keys into real restaurants, and each pick rewrites the reply](Brand/readme/hero.gif)
 
-<!-- LEAD: replace the link target on the next line with the public video address before submission -->
-[Watch the 60-second video](VIDEO_URL)
+[Watch the 28-second film](Brand/readme/flint-launch.mp4)
 
-![WhatsApp, Instagram, Apple Maps and ChatGPT, each with Flint open under its text field](Brand/readme/grid.png)
+![Messages in dark mode, Apple Maps and Messages in light mode, each with Flint open under its text field](Brand/readme/grid.png)
 
 None of these apps shipped a line of code for this.
 
@@ -21,7 +20,7 @@ Built for [Burn The Chat](https://burnthechat.com), OpenUI's buildathon. Wildcar
 
 | Claim | Truth |
 |---|---|
-| The video | Filmed on one real iPhone with live Claude and Monid requests and Replay mode off. Waits are not shortened. |
+| The film | Captured in the iOS Simulator with live Claude and Monid requests and Replay mode off. Sped-up waits are labelled on screen with their speed. |
 | Generated or bundled | `Late`, `When` and `Split` are hand-written OpenUI Lang programs bundled with the app, drawn by the same renderer with no network call. Every other screen streams live from Claude. |
 | iMessage votes | Each vote is a new message in one `MSSession`. Voters need Flint on their own phone; everyone else sees the card image and caption. The voting shot in the video is from the iOS Simulator's two-person test conversation and is labelled on screen. |
 | Try it | There is no TestFlight build. Build from source in three steps. The in-app Playground runs recorded streams in Replay mode and needs no API keys. |
@@ -160,3 +159,9 @@ Package tests: `cd Packages/FlintKit && swift test`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Credits
+
+- The keyboard is based on [Hex](https://github.com/anomalyco/hex) by anomalyco, MIT. Its licence is in [ThirdParty/Hex](ThirdParty/Hex).
+- Film music: "Origami" by Scott Buckley – released under CC-BY 4.0. [www.scottbuckley.com.au](https://www.scottbuckley.com.au)
+- Film sound effects: Kenney Interface Sounds (CC0) and "Short air pass" by Joseph Sardin, BigSoundBank (CC0).
