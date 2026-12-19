@@ -22,6 +22,11 @@ public final class FlintSession {
     public var replyText: String = ""
     /// The request that produced the current screen.
     public internal(set) var request: String = ""
+    /// One short, true line about what is happening now ("Looking near Indiranagar",
+    /// "3 places open Saturday"). Never "Thinking". Empty when there is nothing to say.
+    public internal(set) var statusLine: String = ""
+    /// Model-written follow-up chips for the current screen ("Cheaper", "Later"), at most three.
+    public internal(set) var nudges: [String] = []
     public internal(set) var context: FlintContext?
 
     public var isStreaming: Bool { phase == .thinking || phase == .streaming }
