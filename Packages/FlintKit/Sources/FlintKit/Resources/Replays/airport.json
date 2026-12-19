@@ -1,0 +1,168 @@
+{
+  "chunks" : [
+    {
+      "ms" : 932,
+      "text" : "root"
+    },
+    {
+      "ms" : 1140,
+      "text" : " = Screen(\"Airport"
+    },
+    {
+      "ms" : 1140,
+      "text" : " pickup\", [info"
+    },
+    {
+      "ms" : 1140,
+      "text" : ", leav"
+    },
+    {
+      "ms" : 1172,
+      "text" : "ePicker, meetPic"
+    },
+    {
+      "ms" : 1223,
+      "text" : "ker, reply])\n$le"
+    },
+    {
+      "ms" : 1273,
+      "text" : "ave = \"5"
+    },
+    {
+      "ms" : 1323,
+      "text" : ":15"
+    },
+    {
+      "ms" : 1371,
+      "text" : " "
+    },
+    {
+      "ms" : 1423,
+      "text" : "PM\"\n$eta ="
+    },
+    {
+      "ms" : 1476,
+      "text" : " \"6:55"
+    },
+    {
+      "ms" : 1523,
+      "text" : " PM\"\ninfo ="
+    },
+    {
+      "ms" : 1572,
+      "text" : " Callout(\"Landing 6"
+    },
+    {
+      "ms" : 1629,
+      "text" : ":40\", \"Arriv"
+    },
+    {
+      "ms" : 1676,
+      "text" : "als\", \"accent\", \"air"
+    },
+    {
+      "ms" : 1727,
+      "text" : "plane\")\nleavePic"
+    },
+    {
+      "ms" : 1774,
+      "text" : "ker = TimePicker("
+    },
+    {
+      "ms" : 1823,
+      "text" : "[\"5"
+    },
+    {
+      "ms" : 1873,
+      "text" : ":00 PM\", \"5"
+    },
+    {
+      "ms" : 1923,
+      "text" : ":15 PM\", \"5"
+    },
+    {
+      "ms" : 1973,
+      "text" : ":30 PM\","
+    },
+    {
+      "ms" : 2024,
+      "text" : " \"5:45 PM\""
+    },
+    {
+      "ms" : 2073,
+      "text" : "], $leave, \"Le"
+    },
+    {
+      "ms" : 2123,
+      "text" : "ave by\", true)\nmeet"
+    },
+    {
+      "ms" : 2174,
+      "text" : "Picker = TimePic"
+    },
+    {
+      "ms" : 2225,
+      "text" : "ker([\"6:45 P"
+    },
+    {
+      "ms" : 2275,
+      "text" : "M\", \"6:55 P"
+    },
+    {
+      "ms" : 2324,
+      "text" : "M\", \"7:05"
+    },
+    {
+      "ms" : 2373,
+      "text" : " PM\", \"7:15"
+    },
+    {
+      "ms" : 2424,
+      "text" : " PM\"], $eta"
+    },
+    {
+      "ms" : 2474,
+      "text" : ", \"Meet at\", true"
+    },
+    {
+      "ms" : 2524,
+      "text" : ")\nreply = Reply"
+    },
+    {
+      "ms" : 2574,
+      "text" : "(\"S"
+    },
+    {
+      "ms" : 2627,
+      "text" : "ure! Leaving"
+    },
+    {
+      "ms" : 2675,
+      "text" : " at \" + $leave"
+    },
+    {
+      "ms" : 2725,
+      "text" : " + \", see you at"
+    },
+    {
+      "ms" : 2774,
+      "text" : " Arrivals by"
+    },
+    {
+      "ms" : 2825,
+      "text" : " \" + $eta +"
+    },
+    {
+      "ms" : 2874,
+      "text" : " \".\", \"Ins"
+    },
+    {
+      "ms" : 2925,
+      "text" : "ert\")"
+    }
+  ],
+  "request" : "can you pick me up from the airport, landing 6:40",
+  "tools" : {
+
+  }
+}

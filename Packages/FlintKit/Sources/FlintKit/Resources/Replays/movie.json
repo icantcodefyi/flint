@@ -1,0 +1,204 @@
+{
+  "chunks" : [
+    {
+      "ms" : 846,
+      "text" : "root"
+    },
+    {
+      "ms" : 1062,
+      "text" : " = Screen(\"Movie"
+    },
+    {
+      "ms" : 1062,
+      "text" : " t"
+    },
+    {
+      "ms" : 1062,
+      "text" : "onight\", [rail, po"
+    },
+    {
+      "ms" : 1097,
+      "text" : "ll, time"
+    },
+    {
+      "ms" : 1124,
+      "text" : ", reply], \"Something"
+    },
+    {
+      "ms" : 1171,
+      "text" : " funny\")\n$vote ="
+    },
+    {
+      "ms" : 1222,
+      "text" : " \"\"\n$time = \"9"
+    },
+    {
+      "ms" : 1272,
+      "text" : ":30 PM\"\nmov"
+    },
+    {
+      "ms" : 1323,
+      "text" : "ies = Query(\"monid_"
+    },
+    {
+      "ms" : 1374,
+      "text" : "run\", {provider: \"lit"
+    },
+    {
+      "ms" : 1423,
+      "text" : "escrape\", endpoint"
+    },
+    {
+      "ms" : 1477,
+      "text" : ": \"/google-play/mov"
+    },
+    {
+      "ms" : 1523,
+      "text" : "ies\", input: {queryPar"
+    },
+    {
+      "ms" : 1574,
+      "text" : "ams: {q: \"romant"
+    },
+    {
+      "ms" : 1625,
+      "text" : "ic comedy\", gl:"
+    },
+    {
+      "ms" : 1674,
+      "text" : " \"us\", hl: \"en"
+    },
+    {
+      "ms" : 1724,
+      "text" : "\"}}}, {rows"
+    },
+    {
+      "ms" : 1774,
+      "text" : ": [], count: 0})"
+    },
+    {
+      "ms" : 1825,
+      "text" : "\nrail = OptionR"
+    },
+    {
+      "ms" : 1873,
+      "text" : "ail(@Each(movies"
+    },
+    {
+      "ms" : 1924,
+      "text" : ".rows, \"m\", {"
+    },
+    {
+      "ms" : 1975,
+      "text" : "title: m.title, image"
+    },
+    {
+      "ms" : 2023,
+      "text" : "Url: m.thum"
+    },
+    {
+      "ms" : 2075,
+      "text" : "bnail, rating: m"
+    },
+    {
+      "ms" : 2125,
+      "text" : ".rating}), $vote"
+    },
+    {
+      "ms" : 2192,
+      "text" : ")\npoll = Poll"
+    },
+    {
+      "ms" : 2227,
+      "text" : "(@Each(movies."
+    },
+    {
+      "ms" : 2294,
+      "text" : "rows, \"m\", {label"
+    },
+    {
+      "ms" : 2326,
+      "text" : ": m.title, detail:"
+    },
+    {
+      "ms" : 2401,
+      "text" : " m.category}), $vote"
+    },
+    {
+      "ms" : 2444,
+      "text" : ", \"Which one?\")"
+    },
+    {
+      "ms" : 2475,
+      "text" : "\ntime = TimePicker("
+    },
+    {
+      "ms" : 2528,
+      "text" : "[\"9:00 P"
+    },
+    {
+      "ms" : 2564,
+      "text" : "M\", \"9:30"
+    },
+    {
+      "ms" : 2610,
+      "text" : " PM\", \"10"
+    },
+    {
+      "ms" : 2660,
+      "text" : ":00 PM\"],"
+    },
+    {
+      "ms" : 2712,
+      "text" : " $time, \"Start at"
+    },
+    {
+      "ms" : 2764,
+      "text" : "\", true)\nreply ="
+    },
+    {
+      "ms" : 2815,
+      "text" : " Reply(\"Movie"
+    },
+    {
+      "ms" : 2867,
+      "text" : " tonight? Something fun"
+    },
+    {
+      "ms" : 2918,
+      "text" : "ny — \" + ($v"
+    },
+    {
+      "ms" : 2970,
+      "text" : "ote == \"\" ? \""
+    },
+    {
+      "ms" : 3022,
+      "text" : "vote on a pick\""
+    },
+    {
+      "ms" : 3073,
+      "text" : " : $vote) + \""
+    },
+    {
+      "ms" : 3122,
+      "text" : " at \" + $time +"
+    },
+    {
+      "ms" : 3169,
+      "text" : " \"?\", \"Send"
+    },
+    {
+      "ms" : 3225,
+      "text" : "\", \"Movie night\","
+    },
+    {
+      "ms" : 3275,
+      "text" : " $time)"
+    }
+  ],
+  "request" : "movie tonight? something funny",
+  "tools" : {
+    "monid_run:{\"endpoint\":\"/google-play/movies\",\"input\":{\"queryParams\":{\"gl\":\"us\",\"hl\":\"en\",\"q\":\"romantic comedy\"}},\"provider\":\"litescrape\"}" : "{\"cached\":false,\"cost\":\"$0.00015\",\"costUsd\":0.00014999999999999999,\"count\":3,\"endpoint\":\"/google-play/movies\",\"estimate\":0.00014999999999999999,\"ms\":5283,\"provider\":\"litescrape\",\"rows\":[{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Romantic_Comedy?id=JLJQgjKRGlc.P\",\"rating\":5,\"thumbnail\":\"https://play-lh.googleusercontent.com/IwlO632VfkEu-y_TLi_HjiF_sGppz9L777k4M1hmT4vRCpenP8vTwx3TVWJjVa9BwRy-ISifnFKGBbo5sHs\",\"title\":\"Romantic Comedy\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Love_Rosie?id=RPEoduX39XM\",\"rating\":4.5548387000000004,\"thumbnail\":\"https://play-lh.googleusercontent.com/pOgI7UEU4OnHZR4q1ISAZNa57QUd7GUTZ3j9ttD3t5pSL3-NBgEikocWCdZYLfn2MHgi\",\"title\":\"Love, Rosie\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Murphy_s_Romance?id=pboomH3ghGw\",\"rating\":4.2968035000000002,\"thumbnail\":\"https://play-lh.googleusercontent.com/jy2GwJj6KHHg1LZyP4Bai-eoPa7MmFcdJvWLIp83DX1MFLRFkK_nodR1NpQLsIuIQa1b\",\"title\":\"Murphy's Romance\"}],\"status\":\"COMPLETED\"}"
+  }
+}
