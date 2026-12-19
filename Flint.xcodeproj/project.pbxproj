@@ -8,13 +8,20 @@
 
 /* Begin PBXBuildFile section */
 		00280BA40DB2B078EC6B553B /* FlintMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9A8038DA152C54E891733C69 /* FlintMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2B0CD22A5B13FA6E57D4D399 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4731F1D6F2B0CB24F4D292A3 /* OnboardingFlowView.swift */; };
 		4B61886101EF7E393F3FB846 /* MessagesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2FE88B3DCC162490031823 /* MessagesViewController.swift */; };
 		6ABE4A0434CA0738F4218957 /* FlintKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6EB94303DCA48DDAED1FA96E /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = A7264A5FCD6F53ED11AC8208 /* FlintKit */; };
+		6F5B2AE952EAEF83A8857365 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9507C3113E33DB168128813B /* Assets.xcassets */; };
+		8032C29501F2D68625D39595 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E239C06751C68B9EADAC904 /* SettingsView.swift */; };
+		8B582685BE85C9CAC0C0DF25 /* FlintKitAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */; };
 		8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49346EA2038D583E87C32E2D /* FlintApp.swift */; };
+		B5FD03894C8BE442C8FC9D6B /* PlaygroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED28CE6CA8D70B6DE443344 /* PlaygroundView.swift */; };
 		C5E04041B47F47C1097074E5 /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0DFB4C3B519F8764301A904F /* FlintKit */; };
 		D82C36143FDF0BE4C66CD75C /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */; };
 		E0389B0E68C3418246BCEFBD /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1FF158D04A55EBBA3268D5C1 /* FlintKit */; };
+		ED3483BE6C5AB51CC0454565 /* CardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42258B94FDDADDDC5186B8AF /* CardTests.swift */; };
+		F1D1220BEEDCD056666F9814 /* LiveKeyboardDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7F4E5CC0BBF8C37835765A /* LiveKeyboardDemoView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,14 +57,21 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlintKitAdapter.swift; sourceTree = "<group>"; };
 		27A03FE61351781FF2B0E1ED /* Flint.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Flint.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		42258B94FDDADDDC5186B8AF /* CardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardTests.swift; sourceTree = "<group>"; };
+		4731F1D6F2B0CB24F4D292A3 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		49346EA2038D583E87C32E2D /* FlintApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlintApp.swift; sourceTree = "<group>"; };
 		616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		6E239C06751C68B9EADAC904 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		9507C3113E33DB168128813B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		96FEFE3F434B7945C4B91198 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		9A8038DA152C54E891733C69 /* FlintMessages.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintMessages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9ED28CE6CA8D70B6DE443344 /* PlaygroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundView.swift; sourceTree = "<group>"; };
 		CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		CE2FE88B3DCC162490031823 /* MessagesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViewController.swift; sourceTree = "<group>"; };
 		DEEE17DC935C77F3B74CCA1B /* FlintKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FlintKit; path = Packages/FlintKit; sourceTree = SOURCE_ROOT; };
+		FE7F4E5CC0BBF8C37835765A /* LiveKeyboardDemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveKeyboardDemoView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +102,23 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		475CDB817A7CB6AF2E71E755 /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				FE7F4E5CC0BBF8C37835765A /* LiveKeyboardDemoView.swift */,
+				4731F1D6F2B0CB24F4D292A3 /* OnboardingFlowView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		55DD6031CAE4F9DC3A86F358 /* Playground */ = {
+			isa = PBXGroup;
+			children = (
+				9ED28CE6CA8D70B6DE443344 /* PlaygroundView.swift */,
+			);
+			path = Playground;
+			sourceTree = "<group>";
+		};
 		A3E76599CCED446DCF6D429B = {
 			isa = PBXGroup;
 			children = (
@@ -106,6 +137,14 @@
 				CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */,
 			);
 			path = Keyboard;
+			sourceTree = "<group>";
+		};
+		BDB95DEA1CD4EBC7C73F270C /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				6E239C06751C68B9EADAC904 /* SettingsView.swift */,
+			);
+			path = Settings;
 			sourceTree = "<group>";
 		};
 		C41EAB281313544485B1A6ED /* Config */ = {
@@ -129,7 +168,12 @@
 		DA69FA198619FB6F73BFC723 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				9507C3113E33DB168128813B /* Assets.xcassets */,
 				49346EA2038D583E87C32E2D /* FlintApp.swift */,
+				0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */,
+				475CDB817A7CB6AF2E71E755 /* Onboarding */,
+				55DD6031CAE4F9DC3A86F358 /* Playground */,
+				BDB95DEA1CD4EBC7C73F270C /* Settings */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -137,6 +181,7 @@
 		F643E95F33CE77CC2E81E56E /* Messages */ = {
 			isa = PBXGroup;
 			children = (
+				42258B94FDDADDDC5186B8AF /* CardTests.swift */,
 				CE2FE88B3DCC162490031823 /* MessagesViewController.swift */,
 			);
 			path = Messages;
@@ -196,6 +241,7 @@
 			buildConfigurationList = 4A9B0C2882E997553A7DC288 /* Build configuration list for PBXNativeTarget "Flint" */;
 			buildPhases = (
 				D9AE8212788500131A76AC6F /* Sources */,
+				B8F41D787DCA63643D00EBFF /* Resources */,
 				395B97ED5CC70E7A79895F02 /* Frameworks */,
 				0D7B8A2E611D98C854AB65A4 /* Embed Foundation Extensions */,
 			);
@@ -260,6 +306,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		B8F41D787DCA63643D00EBFF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6F5B2AE952EAEF83A8857365 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		8DEFF21ED812D14CDCCB281B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -273,6 +330,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ED3483BE6C5AB51CC0454565 /* CardTests.swift in Sources */,
 				4B61886101EF7E393F3FB846 /* MessagesViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -282,6 +340,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */,
+				8B582685BE85C9CAC0C0DF25 /* FlintKitAdapter.swift in Sources */,
+				F1D1220BEEDCD056666F9814 /* LiveKeyboardDemoView.swift in Sources */,
+				2B0CD22A5B13FA6E57D4D399 /* OnboardingFlowView.swift in Sources */,
+				B5FD03894C8BE442C8FC9D6B /* PlaygroundView.swift in Sources */,
+				8032C29501F2D68625D39595 /* SettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -305,6 +368,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Flint.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = "Config/App-Info.plist";
@@ -519,6 +583,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Config/Flint.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = "Config/App-Info.plist";
