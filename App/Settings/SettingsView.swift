@@ -14,6 +14,13 @@ struct SettingsView: View {
     @State private var areaLabel: String = ""
     @State private var replayMode: Bool = false
 
+    @State private var sample1: String = ""
+    @State private var sample2: String = ""
+    @State private var sample3: String = ""
+
+    @State private var latestReceipt: FlintReceipt? = nil
+    @State private var recentCount: Int = 0
+
     private let models: [(id: String, name: String)] = [
         ("claude-opus-5-5", "Claude Opus 5.5"),
         ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
@@ -23,10 +30,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             keyboardSection
-            apiKeysSection
+            howYouTextSection
+            privacyAndActivitySection
             generationSection
+            apiKeysSection
             componentsSection
-            privacySection
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
@@ -36,7 +44,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Keyboard Status
 
     private var keyboardSection: some View {
         Section {
@@ -55,11 +63,13 @@ struct SettingsView: View {
             }
 
             Button("Open Keyboard Settings") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 status.openKeyboardSettings()
             }
             .tint(AppTheme.accent)
 
             Button("Setup Guide") {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onOpenSetup()
             }
             .foregroundStyle(.primary)
@@ -67,6 +77,140 @@ struct SettingsView: View {
             Text("Keyboard")
         }
     }
+
+    // MARK: - How You Text (3 Sample Messages Stored in App Group)
+
+    private var howYouTextSection: some View {
+        Section {
+            TextField("e.g. sat 8:30 works, in?", text: $sample1)
+                .textInputAutocapitalization(.never)
+                .onChange(of: sample1) { _, _ in persistSamples() }
+
+            TextField("e.g. running 10 late, traffic on 100ft rd", text: $sample2)
+                .textInputAutocapitalization(.never)
+                .onChange(of: sample2) { _, _ in persistSamples() }
+
+            TextField("e.g. split looks good, send gpay", text: $sample3)
+                .textInputAutocapitalization(.never)
+                .onChange(of: sample3) { _, _ in persistSamples() }
+        } header: {
+            Text("How you text")
+        } footer: {
+            Text("Up to three sample messages stored in the app group so Flint matches your casing and punctuation. Never sent to Monid.")
+        }
+    }
+
+    // MARK: - Privacy, Last Request Receipt & Recents
+
+    private var privacyAndActivitySection: some View {
+        Section {
+            if let receipt = latestReceipt {
+                NavigationLink {
+                    LastRequestReceiptView(receipt: receipt) {
+                        FlintReceipt.clear()
+                        latestReceipt = nil
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Last request")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(Self.formatCost(receipt.costUSD))
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text(receipt.text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+
+                        Text(receiptToolsSummary(receipt))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    .padding(.vertical, 2)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("Last request")
+                        Spacer()
+                        Text("None yet")
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Shows the exact text sent, Monid tools called, and tool cost.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Recent screens")
+                    Text(recentCount == 0
+                         ? "Stored on device for 24 hours"
+                         : "\(recentCount) saved · expires after 24 hours")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Clear", role: .destructive) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    FlintRecents.clear()
+                    recentCount = 0
+                }
+                .font(.subheadline.weight(.medium))
+                .disabled(recentCount == 0)
+            }
+        } header: {
+            Text("Privacy and receipts")
+        } footer: {
+            Text("Only the text you choose when you tap the spark leaves your iPhone. Keystrokes are never recorded or sent.")
+        }
+    }
+
+    // MARK: - Model & Data
+
+    private var generationSection: some View {
+        Section {
+            Picker("Model", selection: $selectedModel) {
+                ForEach(models, id: \.id) { model in
+                    Text(model.name).tag(model.id)
+                }
+            }
+            .onChange(of: selectedModel) { _, newValue in
+                FlintSettings.model = newValue
+            }
+
+            HStack(spacing: 12) {
+                Text("Your area")
+                TextField("Indiranagar, Bengaluru", text: $areaLabel)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .onChange(of: areaLabel) { _, newValue in
+                        FlintSettings.placeLabel = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+            }
+
+            Toggle("Replay mode", isOn: $replayMode)
+                .tint(AppTheme.accent)
+                .onChange(of: replayMode) { _, newValue in
+                    FlintSettings.replayMode = newValue
+                }
+        } header: {
+            Text("Model and data")
+        } footer: {
+            Text("Your area is a rough label used for nearby place suggestions; Flint never requests GPS. Replay mode plays recorded streams offline.")
+        }
+    }
+
+    // MARK: - API Keys
 
     private var apiKeysSection: some View {
         Section {
@@ -112,39 +256,7 @@ struct SettingsView: View {
         }
     }
 
-    private var generationSection: some View {
-        Section {
-            Picker("Model", selection: $selectedModel) {
-                ForEach(models, id: \.id) { model in
-                    Text(model.name).tag(model.id)
-                }
-            }
-            .onChange(of: selectedModel) { _, newValue in
-                FlintSettings.model = newValue
-            }
-
-            HStack(spacing: 12) {
-                Text("Your area")
-                TextField("Indiranagar, Bengaluru", text: $areaLabel)
-                    .multilineTextAlignment(.trailing)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .onChange(of: areaLabel) { _, newValue in
-                        FlintSettings.placeLabel = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-            }
-
-            Toggle("Replay mode", isOn: $replayMode)
-                .tint(AppTheme.accent)
-                .onChange(of: replayMode) { _, newValue in
-                    FlintSettings.replayMode = newValue
-                }
-        } header: {
-            Text("Model and data")
-        } footer: {
-            Text("Your area is a rough label used for nearby place suggestions; Flint never requests GPS. Replay mode plays recorded streams offline.")
-        }
-    }
+    // MARK: - Developer
 
     private var componentsSection: some View {
         Section {
@@ -153,17 +265,6 @@ struct SettingsView: View {
             }
         } header: {
             Text("Developer")
-        }
-    }
-
-    private var privacySection: some View {
-        Section {
-            Text("Only the text you choose to send when you tap the spark leaves your phone. Keystrokes never do.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        } header: {
-            Text("Privacy")
         }
     }
 
@@ -219,7 +320,7 @@ struct SettingsView: View {
         .padding(.vertical, 2)
     }
 
-    // MARK: - Load
+    // MARK: - Helpers
 
     private func loadSettings() {
         // Never copy raw secrets into view state; only track presence.
@@ -229,5 +330,141 @@ struct SettingsView: View {
         selectedModel = models.contains(where: { $0.id == storedModel }) ? storedModel : FlintSettings.defaultModel
         areaLabel = FlintSettings.placeLabel
         replayMode = FlintSettings.replayMode
+
+        let samples = FlintSettings.textSamples
+        sample1 = samples.indices.contains(0) ? samples[0] : ""
+        sample2 = samples.indices.contains(1) ? samples[1] : ""
+        sample3 = samples.indices.contains(2) ? samples[2] : ""
+
+        latestReceipt = FlintReceipt.latest
+        recentCount = FlintRecents.cards.count
+    }
+
+    private func persistSamples() {
+        let cleaned = [sample1, sample2, sample3]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        FlintSettings.textSamples = cleaned
+    }
+
+    private func receiptToolsSummary(_ receipt: FlintReceipt) -> String {
+        if receipt.tools.isEmpty {
+            return "No Monid tools called"
+        }
+        return receipt.tools.joined(separator: " · ")
+    }
+
+    static func formatCost(_ usd: Decimal) -> String {
+        if usd <= 0 {
+            return "$0.00"
+        }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "USD"
+        formatter.currencySymbol = "$"
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 4
+        return formatter.string(from: usd as NSDecimalNumber) ?? "$\(usd)"
+    }
+}
+
+// MARK: - Last Request Receipt Detail View
+
+private struct LastRequestReceiptView: View {
+    let receipt: FlintReceipt
+    let onClear: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Section {
+                Text(receipt.text)
+                    .font(.body)
+                    .textSelection(.enabled)
+
+                HStack {
+                    Text("Time")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(receipt.date, style: .time)
+                        .monospacedDigit()
+                }
+
+                if let surface = receipt.context?.surface {
+                    HStack {
+                        Text("Surface")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(surfaceLabel(surface))
+                    }
+                }
+
+                if let place = receipt.context?.place, !place.isEmpty {
+                    HStack {
+                        Text("Area")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(place)
+                    }
+                }
+            } header: {
+                Text("Text sent to Claude")
+            }
+
+            Section {
+                if receipt.tools.isEmpty {
+                    Text("No Monid tools were called for this screen.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(receipt.tools.enumerated()), id: \.offset) { _, tool in
+                        Text(tool)
+                            .font(.subheadline)
+                    }
+                }
+
+                HStack {
+                    Text("Monid cost")
+                    Spacer()
+                    Text(SettingsView.formatCost(receipt.costUSD))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+            } header: {
+                Text("Monid data")
+            } footer: {
+                Text("Every Monid run checks price upfront and enforces a $0.05 per-screen budget cap.")
+            }
+
+            if !receipt.textSamples.isEmpty {
+                Section {
+                    ForEach(Array(receipt.textSamples.enumerated()), id: \.offset) { _, sample in
+                        Text(sample)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Style samples included")
+                }
+            }
+
+            Section {
+                Button("Clear receipt", role: .destructive) {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onClear()
+                    dismiss()
+                }
+            }
+        }
+        .navigationTitle("Last request")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func surfaceLabel(_ surface: FlintSurface) -> String {
+        switch surface {
+        case .keyboard: "Keyboard"
+        case .messages: "iMessage"
+        case .app: "Playground"
+        }
     }
 }

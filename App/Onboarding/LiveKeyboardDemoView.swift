@@ -2,14 +2,14 @@ import FlintKit
 import SwiftUI
 
 /// Live animated preview for Onboarding Screen 1: a chat bubble ("dinner saturday?")
-/// above a keyboard that transforms into a genuine `FlintCanvas` using `FlintEngine.replay()`
-/// (falling back smoothly to `FlintFixtures.dinnerIndiranagar` if a recording is absent).
+/// above a keyboard that transforms into a genuine `FlintCanvas` using `FlintEngine.replay()`.
 struct LiveKeyboardDemoView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var session = FlintLaneAdapter.makeDemoSession()
     @State private var stage: DemoStage = .keyboard
     @State private var sparkPressed: Bool = false
+    @State private var strikeProgress: CGFloat = 0
     @State private var sentReply: String?
     @State private var userInteracted: Bool = false
 
@@ -20,7 +20,7 @@ struct LiveKeyboardDemoView: View {
     }
 
     private let samplePrompt = "dinner saturday?"
-    private let fallbackReply = "Saturday 8:30 PM at Toit, Indiranagar (~₹1,400 for two) for 2. In?"
+    private let fallbackReply = "saturday 8:30 at toit, indiranagar. 4 of us so far, in? https://maps.google.com/?q=Toit+Indiranagar"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,14 +63,11 @@ struct LiveKeyboardDemoView: View {
                         .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
                     )
 
-                // Outgoing reply bubble once chosen
+                // Outgoing reply bubble once chosen (lighter ink fill + Maps link chip)
                 if let reply = sentReply {
                     HStack {
                         Spacer(minLength: 24)
-                        Text(reply)
-                            .font(.subheadline)
-                            .foregroundStyle(Color(.systemBackground))
-                            .lineLimit(3)
+                        ChatBubbleBody(text: reply, isOutgoing: true, lineLimit: 3)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(
@@ -81,7 +78,17 @@ struct LiveKeyboardDemoView: View {
                                     topTrailingRadius: 14,
                                     style: .continuous
                                 )
-                                .fill(Color(.label))
+                                .fill(AppTheme.outgoingBubbleFill)
+                            )
+                            .overlay(
+                                UnevenRoundedRectangle(
+                                    topLeadingRadius: 14,
+                                    bottomLeadingRadius: 14,
+                                    bottomTrailingRadius: 5,
+                                    topTrailingRadius: 14,
+                                    style: .continuous
+                                )
+                                .strokeBorder(AppTheme.outgoingBubbleStroke, lineWidth: 0.75)
                             )
                     }
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -102,7 +109,7 @@ struct LiveKeyboardDemoView: View {
                         userInteracted = true
                         deliverReply(outgoing.text)
                     }
-                    .frame(height: 318)
+                    .frame(height: 364)
                     .clipped()
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 } else {
@@ -135,12 +142,20 @@ struct LiveKeyboardDemoView: View {
         switch stage {
         case .keyboard: "Tap spark to preview"
         case .canvas: "Live OpenUI screen"
-        case .sent: "Reply inserted"
+        case .sent: "Reply ready to send"
         }
     }
 
     private var sparkBar: some View {
         HStack(spacing: 8) {
+            Text("\"\(samplePrompt)\"")
+                .font(.caption)
+                .foregroundStyle(strikeProgress > 0 ? Color(.tertiaryLabel) : .secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Spacer(minLength: 0)
+
             Button {
                 userInteracted = true
                 toggleStageManually()
@@ -159,21 +174,26 @@ struct LiveKeyboardDemoView: View {
                 )
                 .scaleEffect(sparkPressed ? 0.94 : 1.0)
             }
-            .buttonStyle(.plain)
-
-            Text(stage == .sent ? "Sent to thread" : "Reply to \"\(samplePrompt)\"")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-            Spacer(minLength: 0)
+            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Color(.secondarySystemGroupedBackground))
-        .overlay(alignment: .bottom) {
-            Divider().opacity(0.6)
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color(.separator).opacity(0.45))
+                        .frame(height: 0.5)
+                    if strikeProgress > 0 {
+                        Rectangle()
+                            .fill(AppTheme.accent)
+                            .frame(width: geo.size.width * strikeProgress, height: 2)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+            .frame(height: 2)
         }
     }
 
@@ -258,9 +278,11 @@ struct LiveKeyboardDemoView: View {
         withAnimation(AppTheme.spring) {
             if stage == .canvas {
                 stage = .keyboard
+                strikeProgress = 0
             } else {
                 sentReply = nil
                 stage = .canvas
+                strikeProgress = 0
             }
         }
     }
@@ -270,6 +292,7 @@ struct LiveKeyboardDemoView: View {
         withAnimation(AppTheme.spring) {
             sentReply = text
             stage = .sent
+            strikeProgress = 0
         }
     }
 
@@ -280,14 +303,19 @@ struct LiveKeyboardDemoView: View {
 
             ensureProgramReady()
             withAnimation(AppTheme.quickSpring) { sparkPressed = true }
-            try? await Task.sleep(for: .milliseconds(160))
+            withAnimation(.easeOut(duration: 0.25)) { strikeProgress = 1 }
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled && !userInteracted else { break }
+
             withAnimation(AppTheme.spring) {
                 sparkPressed = false
                 sentReply = nil
                 stage = .canvas
             }
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation(.easeOut(duration: 0.18)) { strikeProgress = 0 }
 
-            try? await Task.sleep(for: .seconds(4.4))
+            try? await Task.sleep(for: .seconds(4.2))
             guard !Task.isCancelled && !userInteracted else { break }
 
             withAnimation(AppTheme.spring) {

@@ -9,20 +9,28 @@
 /* Begin PBXBuildFile section */
 		00280BA40DB2B078EC6B553B /* FlintMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9A8038DA152C54E891733C69 /* FlintMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0460F9A953BCE57AA5EEA4B6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E190C92198C6D57AEA9C8F94 /* Assets.xcassets */; };
+		2525109ABD68AD582F182634 /* KeyboardChromeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C8C3443D07A2EE37CC06C6 /* KeyboardChromeModel.swift */; };
 		2B0CD22A5B13FA6E57D4D399 /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4731F1D6F2B0CB24F4D292A3 /* OnboardingFlowView.swift */; };
+		36D34565E116AE366E4DE30D /* LiveMirrorController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2D7D49FDE5D3A4B7F24661 /* LiveMirrorController.swift */; };
+		45A920CC23630686E2F24D82 /* strike.caf in Resources */ = {isa = PBXBuildFile; fileRef = 0445884020CFABB00B869B2A /* strike.caf */; };
 		4B61886101EF7E393F3FB846 /* MessagesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2FE88B3DCC162490031823 /* MessagesViewController.swift */; };
+		4CE09014EF2E2F88B34CC10D /* LaunchIntroView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED02C91F7564466336802530 /* LaunchIntroView.swift */; };
 		6ABE4A0434CA0738F4218957 /* FlintKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6EB94303DCA48DDAED1FA96E /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = A7264A5FCD6F53ED11AC8208 /* FlintKit */; };
 		6F5B2AE952EAEF83A8857365 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9507C3113E33DB168128813B /* Assets.xcassets */; };
+		750B6D644E090D9BE124DF2B /* ExpandedFlintView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B808AC9F61B6131A3E43179 /* ExpandedFlintView.swift */; };
+		7FFDEA0EBDF5CB299047DC01 /* SparkBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A07EEAD2295BECFF005F112 /* SparkBarView.swift */; };
 		8032C29501F2D68625D39595 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E239C06751C68B9EADAC904 /* SettingsView.swift */; };
 		8B582685BE85C9CAC0C0DF25 /* FlintKitAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */; };
 		8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49346EA2038D583E87C32E2D /* FlintApp.swift */; };
+		91065804DE6D272212D8C58C /* QWERTYBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 480778052F606EC19B79C003 /* QWERTYBoardView.swift */; };
 		B5FD03894C8BE442C8FC9D6B /* PlaygroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ED28CE6CA8D70B6DE443344 /* PlaygroundView.swift */; };
 		C5E04041B47F47C1097074E5 /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0DFB4C3B519F8764301A904F /* FlintKit */; };
 		D82C36143FDF0BE4C66CD75C /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */; };
 		E0389B0E68C3418246BCEFBD /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1FF158D04A55EBBA3268D5C1 /* FlintKit */; };
 		ED3483BE6C5AB51CC0454565 /* CardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42258B94FDDADDDC5186B8AF /* CardTests.swift */; };
 		F1D1220BEEDCD056666F9814 /* LiveKeyboardDemoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7F4E5CC0BBF8C37835765A /* LiveKeyboardDemoView.swift */; };
+		FDED58EDCC36D1B47E4D7E2C /* StrikeSoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A2FAC6F9E30092912A9AE9 /* StrikeSoundPlayer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -58,11 +66,17 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0445884020CFABB00B869B2A /* strike.caf */ = {isa = PBXFileReference; path = strike.caf; sourceTree = "<group>"; };
 		0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlintKitAdapter.swift; sourceTree = "<group>"; };
+		12A2FAC6F9E30092912A9AE9 /* StrikeSoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrikeSoundPlayer.swift; sourceTree = "<group>"; };
+		1A07EEAD2295BECFF005F112 /* SparkBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparkBarView.swift; sourceTree = "<group>"; };
 		27A03FE61351781FF2B0E1ED /* Flint.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Flint.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2B808AC9F61B6131A3E43179 /* ExpandedFlintView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpandedFlintView.swift; sourceTree = "<group>"; };
 		42258B94FDDADDDC5186B8AF /* CardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardTests.swift; sourceTree = "<group>"; };
 		4731F1D6F2B0CB24F4D292A3 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
+		480778052F606EC19B79C003 /* QWERTYBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QWERTYBoardView.swift; sourceTree = "<group>"; };
 		49346EA2038D583E87C32E2D /* FlintApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlintApp.swift; sourceTree = "<group>"; };
+		4A2D7D49FDE5D3A4B7F24661 /* LiveMirrorController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMirrorController.swift; sourceTree = "<group>"; };
 		616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6E239C06751C68B9EADAC904 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		9507C3113E33DB168128813B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -73,6 +87,8 @@
 		CE2FE88B3DCC162490031823 /* MessagesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViewController.swift; sourceTree = "<group>"; };
 		DEEE17DC935C77F3B74CCA1B /* FlintKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FlintKit; path = Packages/FlintKit; sourceTree = SOURCE_ROOT; };
 		E190C92198C6D57AEA9C8F94 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E8C8C3443D07A2EE37CC06C6 /* KeyboardChromeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardChromeModel.swift; sourceTree = "<group>"; };
+		ED02C91F7564466336802530 /* LaunchIntroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchIntroView.swift; sourceTree = "<group>"; };
 		FE7F4E5CC0BBF8C37835765A /* LiveKeyboardDemoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveKeyboardDemoView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -136,7 +152,14 @@
 		BDAE3C3EA606A641DC0F6B59 /* Keyboard */ = {
 			isa = PBXGroup;
 			children = (
+				2B808AC9F61B6131A3E43179 /* ExpandedFlintView.swift */,
+				E8C8C3443D07A2EE37CC06C6 /* KeyboardChromeModel.swift */,
 				CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */,
+				4A2D7D49FDE5D3A4B7F24661 /* LiveMirrorController.swift */,
+				480778052F606EC19B79C003 /* QWERTYBoardView.swift */,
+				1A07EEAD2295BECFF005F112 /* SparkBarView.swift */,
+				0445884020CFABB00B869B2A /* strike.caf */,
+				12A2FAC6F9E30092912A9AE9 /* StrikeSoundPlayer.swift */,
 			);
 			path = Keyboard;
 			sourceTree = "<group>";
@@ -173,11 +196,20 @@
 				9507C3113E33DB168128813B /* Assets.xcassets */,
 				49346EA2038D583E87C32E2D /* FlintApp.swift */,
 				0621EB4EEB67A8CAF8E3E067 /* FlintKitAdapter.swift */,
+				E23FA3216475D4146F924A14 /* Launch */,
 				475CDB817A7CB6AF2E71E755 /* Onboarding */,
 				55DD6031CAE4F9DC3A86F358 /* Playground */,
 				BDB95DEA1CD4EBC7C73F270C /* Settings */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		E23FA3216475D4146F924A14 /* Launch */ = {
+			isa = PBXGroup;
+			children = (
+				ED02C91F7564466336802530 /* LaunchIntroView.swift */,
+			);
+			path = Launch;
 			sourceTree = "<group>";
 		};
 		F643E95F33CE77CC2E81E56E /* Messages */ = {
@@ -206,6 +238,7 @@
 			buildConfigurationList = 33047785DF93237B05B5CADF /* Build configuration list for PBXNativeTarget "FlintKeyboard" */;
 			buildPhases = (
 				8DEFF21ED812D14CDCCB281B /* Sources */,
+				3C5542F23E69C9E024F36C38 /* Resources */,
 				F186565C25FA59DF0CD6AE74 /* Frameworks */,
 			);
 			buildRules = (
@@ -319,6 +352,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3C5542F23E69C9E024F36C38 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				45A920CC23630686E2F24D82 /* strike.caf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B8F41D787DCA63643D00EBFF /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -334,7 +375,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				750B6D644E090D9BE124DF2B /* ExpandedFlintView.swift in Sources */,
+				2525109ABD68AD582F182634 /* KeyboardChromeModel.swift in Sources */,
 				D82C36143FDF0BE4C66CD75C /* KeyboardViewController.swift in Sources */,
+				36D34565E116AE366E4DE30D /* LiveMirrorController.swift in Sources */,
+				91065804DE6D272212D8C58C /* QWERTYBoardView.swift in Sources */,
+				7FFDEA0EBDF5CB299047DC01 /* SparkBarView.swift in Sources */,
+				FDED58EDCC36D1B47E4D7E2C /* StrikeSoundPlayer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -353,6 +400,7 @@
 			files = (
 				8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */,
 				8B582685BE85C9CAC0C0DF25 /* FlintKitAdapter.swift in Sources */,
+				4CE09014EF2E2F88B34CC10D /* LaunchIntroView.swift in Sources */,
 				F1D1220BEEDCD056666F9814 /* LiveKeyboardDemoView.swift in Sources */,
 				2B0CD22A5B13FA6E57D4D399 /* OnboardingFlowView.swift in Sources */,
 				B5FD03894C8BE442C8FC9D6B /* PlaygroundView.swift in Sources */,

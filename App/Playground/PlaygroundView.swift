@@ -31,44 +31,19 @@ struct PlaygroundView: View {
     }
 
     private var activeMessages: [ChatMessage] {
-        var base: [ChatMessage] = []
-        switch selectedScenario {
-        case .dinner:
-            base.append(ChatMessage(
-                sender: "You",
-                text: "Free this weekend if you want to catch up",
-                time: "7:11 PM",
-                isOutgoing: true
-            ))
-        case .goaSplit:
-            base.append(ChatMessage(
-                sender: "You",
-                text: "Just uploaded the receipts from the trip",
-                time: "8:59 PM",
-                isOutgoing: true
-            ))
-        case .movie:
-            base.append(ChatMessage(
-                sender: "You",
-                text: "Done with work around 7:30 today",
-                time: "6:35 PM",
-                isOutgoing: true
-            ))
-        case .airport:
-            base.append(ChatMessage(
-                sender: "You",
-                text: "Send your landing time once you board",
-                time: "5:41 PM",
-                isOutgoing: true
-            ))
-        }
+        let preceding = ChatMessage(
+            sender: "You",
+            text: selectedScenario.precedingOutgoingMessage,
+            time: selectedScenario.precedingTimestamp,
+            isOutgoing: true
+        )
         let prompt = ChatMessage(
             sender: selectedScenario.contactName,
             text: selectedScenario.friendMessage,
             time: selectedScenario.timestamp,
             isOutgoing: false
         )
-        return base + [prompt] + (repliesByScenario[selectedScenario] ?? [])
+        return [preceding, prompt] + (repliesByScenario[selectedScenario] ?? [])
     }
 
     var body: some View {
@@ -76,13 +51,13 @@ struct PlaygroundView: View {
             VStack(spacing: 0) {
                 scenarioPickerStrip
 
-                if !status.isFullyReady {
-                    setupNoticeRow
-                }
-
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
+                            if !status.isFullyReady {
+                                setupInsetRow
+                            }
+
                             threadHeader
 
                             ForEach(activeMessages) { message in
@@ -168,7 +143,7 @@ struct PlaygroundView: View {
             .onChange(of: playgroundSession.phase) { _, newPhase in
                 if case .failed = newPhase,
                    FlintSettings.replayMode || FlintSettings.anthropicKey.isEmpty {
-                    FlintLaneAdapter.openFixture(selectedScenario.fixture, in: playgroundSession)
+                    playgroundSession.open(FlintLaneAdapter.fallbackCard(for: selectedScenario))
                 }
             }
         }
@@ -189,22 +164,22 @@ struct PlaygroundView: View {
                     } label: {
                         Text(scenario.shortTitle)
                             .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Color(.systemBackground) : .primary)
+                            .foregroundStyle(isSelected ? Brand.chalk : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(
                                 Capsule()
-                                    .fill(isSelected ? Color(.label) : Color(.secondarySystemGroupedBackground))
+                                    .fill(isSelected ? AppTheme.outgoingBubbleFill : Color(.secondarySystemGroupedBackground))
                             )
                             .overlay(
                                 Capsule()
                                     .strokeBorder(
-                                        isSelected ? .clear : Color(.separator).opacity(0.35),
+                                        isSelected ? AppTheme.outgoingBubbleStroke : Color(.separator).opacity(0.35),
                                         lineWidth: 0.75
                                     )
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FlintPressButtonStyle())
                 }
             }
             .padding(.horizontal, 16)
@@ -212,21 +187,23 @@ struct PlaygroundView: View {
         }
         .background(Color(.systemGroupedBackground))
         .overlay(alignment: .bottom) {
-            Divider().opacity(0.5)
+            Divider().opacity(0.45)
         }
     }
 
-    private var setupNoticeRow: some View {
+    /// One clean inset setup row (replaces the old edge-to-edge stacked banner).
+    private var setupInsetRow: some View {
         Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onOpenSetup()
         } label: {
             HStack(spacing: 10) {
-                AppSparkMark(size: 13)
-                Text(status.isKeyboardEnabled ? "Allow Full Access for Flint keyboard" : "Enable Flint keyboard in Settings")
-                    .font(.footnote.weight(.medium))
+                AppSparkMark(size: 14)
+                Text(status.isKeyboardEnabled ? "Allow Full Access in Settings" : "Turn on Flint keyboard")
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 8)
                 Text("Set up")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(AppTheme.accent)
@@ -234,14 +211,18 @@ struct PlaygroundView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 42)
-            .background(Color(.secondarySystemGroupedBackground))
-            .overlay(alignment: .bottom) {
-                Divider().opacity(0.5)
-            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlintPressButtonStyle())
     }
 
     private var threadHeader: some View {
@@ -256,17 +237,19 @@ struct PlaygroundView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(selectedScenario.contactName)
                     .font(.subheadline.weight(.semibold))
-                Text("Playground thread · tap below to try the Flint keyboard")
+                Text(selectedScenario.isInstantStarter
+                     ? "Instant starter · works offline"
+                     : "Playground thread · tap below to try Flint")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
         }
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
     }
 
-    // MARK: - Chat Bubbles (Our Own Style — Not an iMessage Copy)
+    // MARK: - Chat Bubbles (Lighter Flint Ink on Light, Warm Elevated Stone on Dark, Link Chips)
 
     private func messageRow(_ message: ChatMessage) -> some View {
         VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 5) {
@@ -283,13 +266,10 @@ struct PlaygroundView: View {
                 if message.isOutgoing { Spacer(minLength: 48) }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(message.text)
-                        .font(.body)
-                        .foregroundStyle(message.isOutgoing ? Color(.systemBackground) : .primary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ChatBubbleBody(text: message.text, isOutgoing: message.isOutgoing)
 
                     if !message.isOutgoing {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 14) {
                             Button {
                                 UIPasteboard.general.string = message.text
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -300,33 +280,37 @@ struct PlaygroundView: View {
                                 Text(copiedMessageID == message.id ? "Copied" : "Copy for keyboard")
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(.secondary)
+                                    .padding(.vertical, 4)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FlintPressButtonStyle())
 
                             Button {
                                 openInlineCanvas(for: message.text)
                             } label: {
                                 HStack(spacing: 4) {
                                     AppSparkMark(size: 11)
-                                    Text("Open Flint")
+                                    Text(selectedScenario.isInstantStarter ? "Open starter" : "Open Flint")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(AppTheme.accent)
                                 }
+                                .padding(.vertical, 4)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FlintPressButtonStyle())
                         }
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
-                .background(bubbleShape(isOutgoing: message.isOutgoing).fill(
-                    message.isOutgoing ? Color(.label) : Color(.secondarySystemGroupedBackground)
-                ))
+                .background(
+                    bubbleShape(isOutgoing: message.isOutgoing)
+                        .fill(message.isOutgoing ? AppTheme.outgoingBubbleFill : Color(.secondarySystemGroupedBackground))
+                )
                 .overlay(
-                    bubbleShape(isOutgoing: message.isOutgoing).strokeBorder(
-                        message.isOutgoing ? .clear : Color(.separator).opacity(0.35),
-                        lineWidth: 0.75
-                    )
+                    bubbleShape(isOutgoing: message.isOutgoing)
+                        .strokeBorder(
+                            message.isOutgoing ? AppTheme.outgoingBubbleStroke : Color(.separator).opacity(0.35),
+                            lineWidth: 0.75
+                        )
                 )
 
                 if !message.isOutgoing { Spacer(minLength: 36) }
@@ -352,6 +336,7 @@ struct PlaygroundView: View {
                 AppSparkMark(size: 14)
                 Text("Flint")
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                 Spacer()
                 Button {
                     withAnimation(AppTheme.spring) {
@@ -364,7 +349,7 @@ struct PlaygroundView: View {
                         .frame(width: 28, height: 28)
                         .background(Color(.tertiarySystemGroupedBackground), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlintPressButtonStyle())
                 .accessibilityLabel("Close Flint screen")
             }
             .padding(.horizontal, 14)
@@ -408,7 +393,7 @@ struct PlaygroundView: View {
                         )
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
             .accessibilityLabel(isCanvasOpen ? "Close Flint" : "Open Flint screen")
 
             TextField("Message \(selectedScenario.contactName)...", text: $draft, axis: .vertical)
@@ -437,7 +422,7 @@ struct PlaygroundView: View {
                         Circle().fill(canSend ? AppTheme.accent : Color(.tertiarySystemGroupedBackground))
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
             .disabled(!canSend)
             .accessibilityLabel("Send message")
         }
@@ -455,19 +440,24 @@ struct PlaygroundView: View {
         isComposerFocused = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         playgroundSession = FlintLaneAdapter.makePlaygroundSession()
-        let requestText = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? quotedText
-            : draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        playgroundSession.ask(
-            requestText,
-            context: FlintContext(
-                surface: .app,
-                draft: draft,
-                quoted: quotedText,
-                hostApp: "Flint",
-                place: FlintSettings.placeLabel.isEmpty ? nil : FlintSettings.placeLabel
+
+        if selectedScenario.isInstantStarter && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            FlintLaneAdapter.openStarter(.late, in: playgroundSession)
+        } else {
+            let requestText = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? quotedText
+                : draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            playgroundSession.ask(
+                requestText,
+                context: FlintContext(
+                    surface: .app,
+                    draft: draft,
+                    quoted: quotedText,
+                    hostApp: "Flint",
+                    place: FlintSettings.placeLabel.isEmpty ? nil : FlintSettings.placeLabel
+                )
             )
-        )
+        }
         withAnimation(AppTheme.spring) {
             isCanvasOpen = true
         }

@@ -12,6 +12,43 @@ enum AppTheme {
     /// Critically damped Apple springs (no gratuitous bounce).
     static let spring = Animation.spring(response: 0.30, dampingFraction: 1.0)
     static let quickSpring = Animation.spring(response: 0.22, dampingFraction: 1.0)
+
+    /// Lighter outgoing bubble fill:
+    /// Light mode = Flint ink (`#141311`) at 92% (softer and warmer than pure black).
+    /// Dark mode = warm elevated Flint stone (`#2E2C29`) so dark threads stay calm without glaring white blocks.
+    static var outgoingBubbleFill: Color {
+        Color(uiColor: UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 46.0 / 255.0, green: 44.0 / 255.0, blue: 41.0 / 255.0, alpha: 1.0)
+            }
+            return UIColor(red: 20.0 / 255.0, green: 19.0 / 255.0, blue: 17.0 / 255.0, alpha: 0.92)
+        })
+    }
+
+    /// Outgoing bubble text: Brand chalk (`#F6F5F3`) in both light and dark modes.
+    static let outgoingBubbleText = Brand.chalk
+
+    /// Subtle border for outgoing bubbles in dark mode only.
+    static var outgoingBubbleStroke: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(white: 1.0, alpha: 0.08)
+                : UIColor.clear
+        })
+    }
+}
+
+// MARK: - Pressed State Style (Visible in Screen Recordings)
+
+struct FlintPressButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
 }
 
 // MARK: - Canonical Brand Spark Mark (from FlintKit / Brand lane)
@@ -25,6 +62,124 @@ struct AppSparkMark: View {
             .fill(color)
             .frame(width: size * SparkMark.visualAspectRatio, height: size)
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Link-Chip Message Parsing & View (Never Show Raw URLs)
+
+struct ParsedChatLink: Identifiable, Equatable {
+    let id: String
+    let url: URL
+    let label: String
+    let iconName: String
+}
+
+enum ChatMessageParser {
+    struct Parsed {
+        let cleanText: String
+        let links: [ParsedChatLink]
+    }
+
+    private static let linkDetector: NSDataDetector? = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue
+    )
+
+    static func parse(_ raw: String) -> Parsed {
+        guard let detector = linkDetector else {
+            return Parsed(cleanText: raw, links: [])
+        }
+        let nsRange = NSRange(raw.startIndex..<raw.endIndex, in: raw)
+        let matches = detector.matches(in: raw, options: [], range: nsRange)
+        guard !matches.isEmpty else {
+            return Parsed(cleanText: raw, links: [])
+        }
+
+        var links: [ParsedChatLink] = []
+        var stripped = raw
+        var seenURLs = Set<String>()
+
+        for match in matches.reversed() {
+            guard let url = match.url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  let range = Range(match.range, in: stripped) else { continue }
+
+            stripped.removeSubrange(range)
+
+            if seenURLs.insert(url.absoluteString).inserted {
+                let (label, icon) = chipPresentation(for: url)
+                links.insert(ParsedChatLink(id: url.absoluteString, url: url, label: label, iconName: icon), at: 0)
+            }
+        }
+
+        // Clean up extra spaces and orphan dashes left behind after removing URLs
+        let cleaned = stripped
+            .replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+[—–-]\s*$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+([?.!,])"#, with: "$1", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return Parsed(cleanText: cleaned, links: links)
+    }
+
+    private static func chipPresentation(for url: URL) -> (String, String) {
+        let host = (url.host ?? "").lowercased()
+        let path = url.path.lowercased()
+        if host.contains("maps.google") || host.contains("maps.app.goo.gl") || host.contains("maps.apple") || path.hasPrefix("/maps") {
+            return ("Maps", "mappin.and.ellipse")
+        }
+        let shortHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return (shortHost.isEmpty ? "Link" : shortHost, "link")
+    }
+}
+
+struct ChatBubbleBody: View {
+    let text: String
+    let isOutgoing: Bool
+    var lineLimit: Int? = nil
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let parsed = ChatMessageParser.parse(text)
+        VStack(alignment: .leading, spacing: 8) {
+            if !parsed.cleanText.isEmpty {
+                Text(parsed.cleanText)
+                    .font(.body)
+                    .foregroundStyle(isOutgoing ? AppTheme.outgoingBubbleText : .primary)
+                    .lineLimit(lineLimit)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !parsed.links.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(parsed.links) { link in
+                        Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            openURL(link.url)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: link.iconName)
+                                    .font(.caption.weight(.semibold))
+                                Text(link.label)
+                                    .font(.caption.weight(.semibold))
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .opacity(0.7)
+                            }
+                            .foregroundStyle(isOutgoing ? Brand.chalk : .primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule()
+                                    .fill(isOutgoing ? Color.white.opacity(0.14) : Color(.tertiarySystemFill))
+                            )
+                        }
+                        .buttonStyle(FlintPressButtonStyle())
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -152,6 +307,75 @@ enum FlintLaneAdapter {
         )
         session.open(card)
     }
+
+    /// Opens an instant bundled starter (`Late`, `When`, `Split`) directly with zero network calls.
+    @MainActor
+    static func openStarter(_ starter: AppStarter, in session: FlintSession) {
+        session.open(starter.card)
+    }
+
+    /// Canonical Components-lane fixtures for Round 2 scenarios (used as offline fallback if a replay recording is absent).
+    static func fallbackCard(for scenario: DemoScenario) -> FlintCard {
+        switch scenario {
+        case .dinner:
+            return FlintCard(
+                title: FlintFixtures.dinnerIndiranagar.name,
+                subtitle: nil,
+                program: FlintFixtures.dinnerIndiranagar.program,
+                stateJSON: "{}"
+            )
+        case .villaSplit:
+            return FlintCard(
+                title: FlintFixtures.villaSplit.name,
+                subtitle: nil,
+                program: FlintFixtures.villaSplit.program,
+                stateJSON: "{}"
+            )
+        case .rainCheck:
+            return FlintCard(
+                title: FlintFixtures.rainCheck.name,
+                subtitle: nil,
+                program: FlintFixtures.rainCheck.program,
+                stateJSON: "{}"
+            )
+        case .late:
+            return AppStarter.late.card
+        }
+    }
+}
+
+/// Instant bundled starters (zero network, zero wait, drawn by the same native OpenUI renderer).
+enum AppStarter: String, CaseIterable, Identifiable {
+    case late
+    case when
+    case split
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .late: "Late"
+        case .when: "When"
+        case .split: "Split"
+        }
+    }
+
+    var card: FlintCard {
+        let engineCard: FlintCard = switch self {
+        case .late: FlintStarters.late
+        case .when: FlintStarters.when
+        case .split: FlintStarters.split
+        }
+        if !engineCard.program.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return engineCard
+        }
+        let fixture: FlintFixture = switch self {
+        case .late: FlintFixtures.starterLate
+        case .when: FlintFixtures.starterWhen
+        case .split: FlintFixtures.starterSplit
+        }
+        return FlintCard(title: fixture.name, subtitle: nil, program: fixture.program, stateJSON: "{}")
+    }
 }
 
 /// Hosts Components lane's `FlintGallery` inside the app's navigation stack.
@@ -163,31 +387,31 @@ struct AppGalleryEntryView: View {
     }
 }
 
-// MARK: - Shared Demo Scenarios (matching BRIEF.md & FlintFixtures)
+// MARK: - Round 2 Demo Scenarios (Neutral Names: You, Riya, Dev, Sam)
 
 enum DemoScenario: String, CaseIterable, Identifiable {
     case dinner
-    case goaSplit
-    case movie
-    case airport
+    case villaSplit
+    case rainCheck
+    case late
 
     var id: String { rawValue }
 
     var shortTitle: String {
         switch self {
         case .dinner: "Dinner"
-        case .goaSplit: "Goa split"
-        case .movie: "Movie"
-        case .airport: "Airport"
+        case .villaSplit: "Villa split"
+        case .rainCheck: "Rain check"
+        case .late: "Late"
         }
     }
 
     var contactName: String {
         switch self {
         case .dinner: "Riya"
-        case .goaSplit: "Kabir"
-        case .movie: "Meera"
-        case .airport: "Dev"
+        case .villaSplit: "Dev"
+        case .rainCheck: "Sam"
+        case .late: "Riya"
         }
     }
 
@@ -198,22 +422,44 @@ enum DemoScenario: String, CaseIterable, Identifiable {
     var timestamp: String {
         switch self {
         case .dinner: "7:14 PM"
-        case .goaSplit: "9:02 PM"
-        case .movie: "6:38 PM"
-        case .airport: "5:45 PM"
+        case .villaSplit: "9:02 PM"
+        case .rainCheck: "6:18 PM"
+        case .late: "8:05 PM"
+        }
+    }
+
+    var precedingOutgoingMessage: String {
+        switch self {
+        case .dinner: "Free this weekend if you want to catch up"
+        case .villaSplit: "Got the final bill from the villa host"
+        case .rainCheck: "Turf has slots open Saturday and Sunday morning"
+        case .late: "Left home, traffic on 100ft road"
+        }
+    }
+
+    var precedingTimestamp: String {
+        switch self {
+        case .dinner: "7:11 PM"
+        case .villaSplit: "8:59 PM"
+        case .rainCheck: "6:15 PM"
+        case .late: "7:52 PM"
         }
     }
 
     var friendMessage: String {
-        fixture.prompt
+        switch self {
+        case .dinner:
+            "dinner saturday?"
+        case .villaSplit:
+            "what do i owe for the villa? 18,400 for 2 nights, 4 of us, sam left after night 1"
+        case .rainCheck:
+            "football sunday 7am?"
+        case .late:
+            "where are you? we're already inside"
+        }
     }
 
-    var fixture: FlintFixture {
-        switch self {
-        case .dinner: FlintFixtures.dinnerIndiranagar
-        case .goaSplit: FlintFixtures.goaTripSplit
-        case .movie: FlintFixtures.movieTonight
-        case .airport: FlintFixtures.airportPickup
-        }
+    var isInstantStarter: Bool {
+        self == .late
     }
 }

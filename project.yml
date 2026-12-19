@@ -35,7 +35,10 @@ targets:
         CFBundleDisplayName: Flint
         FlintDevAnthropicKey: $(FLINT_ANTHROPIC_API_KEY)
         FlintDevMonidKey: $(FLINT_MONID_API_KEY)
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
+          UIImageRespectsSafeAreaInsets: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:

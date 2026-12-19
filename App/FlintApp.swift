@@ -6,21 +6,42 @@ import UIKit
 struct FlintApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("flint.hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
+    @AppStorage("flint.hasSeenLaunchIntro") private var hasSeenLaunchIntro: Bool = false
 
     @State private var keyboardStatus = KeyboardSetupStatus()
     @State private var showSetupSheet: Bool = false
+    @State private var isPlayingFirstLaunchIntro: Bool = false
 
     private let launchScreenOverride: String?
+    private let introStageOverride: Int?
 
     init() {
         FlintSettings.seedFromInfoPlistIfNeeded()
         FlintLaneAdapter.installToolsIfNeeded()
+
         let args = ProcessInfo.processInfo.arguments
+        if args.contains("-flint-reset-first-launch") {
+            UserDefaults.standard.set(false, forKey: "flint.hasCompletedOnboarding")
+            UserDefaults.standard.set(false, forKey: "flint.hasSeenLaunchIntro")
+        }
+
         if let index = args.firstIndex(of: "-flint-screen"), args.indices.contains(index + 1) {
             self.launchScreenOverride = args[index + 1]
         } else {
             self.launchScreenOverride = nil
         }
+
+        if let index = args.firstIndex(of: "-flint-intro-stage"),
+           args.indices.contains(index + 1),
+           let stage = Int(args[index + 1]) {
+            self.introStageOverride = stage
+        } else {
+            self.introStageOverride = nil
+        }
+
+        let seenIntro = UserDefaults.standard.bool(forKey: "flint.hasSeenLaunchIntro")
+        let doneOnboarding = UserDefaults.standard.bool(forKey: "flint.hasCompletedOnboarding")
+        self._isPlayingFirstLaunchIntro = State(initialValue: !seenIntro && !doneOnboarding)
     }
 
     var body: some Scene {
@@ -51,6 +72,18 @@ struct FlintApp: App {
     @ViewBuilder
     private var rootContent: some View {
         switch launchScreenOverride {
+        case "launch":
+            ZStack {
+                Color("LaunchBackground").ignoresSafeArea()
+                Image("LaunchMark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 96, height: 96)
+            }
+        case "intro":
+            LaunchIntroView(frozenStage: introStageOverride) {
+                hasSeenLaunchIntro = true
+            }
         case "onboarding":
             OnboardingFlowView(status: keyboardStatus, initialStep: .welcome) {
                 hasCompletedOnboarding = true
@@ -70,13 +103,26 @@ struct FlintApp: App {
         case "gallery":
             PlaygroundView(status: keyboardStatus, onOpenSetup: { showSetupSheet = true }, startWithGallery: true)
         default:
-            if hasCompletedOnboarding {
-                PlaygroundView(status: keyboardStatus, onOpenSetup: { showSetupSheet = true })
-            } else {
-                OnboardingFlowView(status: keyboardStatus, initialStep: .welcome) {
-                    withAnimation(AppTheme.spring) {
-                        hasCompletedOnboarding = true
+            ZStack {
+                if hasCompletedOnboarding {
+                    PlaygroundView(status: keyboardStatus, onOpenSetup: { showSetupSheet = true })
+                } else {
+                    OnboardingFlowView(status: keyboardStatus, initialStep: .welcome) {
+                        withAnimation(AppTheme.spring) {
+                            hasCompletedOnboarding = true
+                        }
                     }
+                }
+
+                if isPlayingFirstLaunchIntro && !hasCompletedOnboarding {
+                    LaunchIntroView {
+                        hasSeenLaunchIntro = true
+                        withAnimation(.easeOut(duration: 0.24)) {
+                            isPlayingFirstLaunchIntro = false
+                        }
+                    }
+                    .transition(.opacity)
+                    .zIndex(1)
                 }
             }
         }
