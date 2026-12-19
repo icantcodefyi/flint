@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- 04: Struck Triad — three asymmetric angular shards radiating from one strike vertex -->
+  <path fill="#141311" d="M20 42L32 6L44 16L26 44L20 42Z"/>
+  <path fill="#141311" d="M14 38L8 16L22 20L18 40L14 38Z"/>
+  <path fill="#141311" d="M28 48L56 34L54 48L28 54V48Z"/>
+</svg>
