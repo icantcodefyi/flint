@@ -61,6 +61,7 @@ struct EngineRoundTwoTests {
         for row in rows {
             var source = try MonidRows.object(row)
             source["display_name"] = nil
+            source["reply_name"] = nil
             source["area"] = nil
             let display = MonidRows.place(source, location: "Indiranagar, Bengaluru")
             #expect(try MonidRows.encode(display) == MonidRows.encode(MonidRows.object(row)))
@@ -71,6 +72,7 @@ struct EngineRoundTwoTests {
             let row = MonidRows.place(["name": name, "address": "House, Main St, Indiranagar, Bengaluru"],
                                       location: "Indiranagar, Bengaluru")
             #expect(row["display_name"] as? String == name && row["area"] == nil)
+            #expect(row["reply_name"] as? String == name)
         }
     }
 

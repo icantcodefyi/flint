@@ -267,6 +267,7 @@ private struct ScreenPoll {
         let placeRail = children.first { $0.typeName == "PlaceRail" }
         let time = children.first { $0.typeName == "TimePicker" || $0.typeName == "Choices" }
         var place: String?
+        var placeArea: String?
         var link: String?
         if let rail = placeRail {
             let cards = rail.props["cards"]?.arrayValue?.compactMap { value -> ElementNode? in
@@ -277,6 +278,7 @@ private struct ScreenPoll {
                 ?? cards.first { $0.props["name"]?.stringValue == rail.props["selected"]?.stringValue }
                 ?? cards.first
             place = selected?.props["name"]?.stringValue
+            placeArea = selected?.props["area"]?.stringValue
             link = selected?.props["mapsUrl"]?.stringValue
         }
         var names: [String] = []
@@ -302,7 +304,7 @@ private struct ScreenPoll {
         senderChoice = nativePoll && selection != parsed.stateDeclarations["$vote"]?.stringValue
             ? selection.flatMap { seen.contains($0) ? $0 : nil } : nil
         if let place {
-            let area = session.context?.place?.components(separatedBy: ",").first ?? ""
+            let area = placeArea ?? session.context?.place?.components(separatedBy: ",").first ?? ""
             subtitle = area.isEmpty || place.localizedCaseInsensitiveContains(area) ? place : "\(place), \(area)"
         } else {
             subtitle = poll?.props["planPlace"]?.stringValue ??
@@ -588,6 +590,7 @@ private struct ComposerView: View {
 // ImageRenderer does not run OpenUIView's lifecycle. Draw the committed
 // snapshot from the same immutable vote set that we encode in the URL.
 private struct CardPreview: View {
+    @Environment(\.colorScheme) private var scheme
     let card: FlintCard
     let reply: String
     let votes: CardVotes
@@ -608,9 +611,13 @@ private struct CardPreview: View {
             } else if let poll = votes.poll {
                 let count = votes.byParticipant.count
                 let tally = Dictionary(uniqueKeysWithValues: votes.totals)
-                let detail = card.subtitle ?? ""
-                Text(detail.isEmpty ? card.title : detail)
-                    .font(.headline).lineLimit(2).padding(.horizontal, 23)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.title).font(.headline).lineLimit(2)
+                    if let detail = card.subtitle, !detail.isEmpty, detail != card.title {
+                        Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+                .padding(.horizontal, 23)
                 ForEach(poll.options.prefix(5), id: \.self) { label in
                     let number = tally[label, default: 0]
                     HStack {
@@ -639,7 +646,7 @@ private struct CardPreview: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(FlintTheme.canvasBackground)
+        .background(scheme == .dark ? Color(white: 0.11) : Color(white: 0.95))
     }
 }
 
@@ -870,8 +877,9 @@ final class MessagesViewController: MSMessagesAppViewController {
         layout.caption = caption
         layout.subcaption = summary
         let preview = CardPreview(card: card, reply: summary, votes: votes)
+            .frame(width: 300)
             .environment(\.colorScheme, traitCollection.userInterfaceStyle == .dark ? .dark : .light)
-        let renderer = ImageRenderer(content: preview.frame(width: 300))
+        let renderer = ImageRenderer(content: preview)
         renderer.scale = 3
         guard let image = renderer.uiImage else { throw CardURL.Failure.malformed }
         layout.image = image

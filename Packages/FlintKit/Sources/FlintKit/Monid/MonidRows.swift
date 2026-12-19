@@ -14,12 +14,13 @@ enum MonidRows {
         return object
     }
 
-    /// Keep name and URL intact for selection and Reply. A branch suffix
+    /// Keep name and URL intact for selection and Maps. A branch suffix
     /// must match a whole locality, allowing "Indiranagar" vs "Indira Nagar".
     static func place(_ row: JSONObject, location: String? = nil) -> JSONObject {
         guard let name = row["name"] as? String else { return row }
         var result = row
         result["display_name"] = name
+        result["reply_name"] = name
         result["area"] = nil
         guard let separator = [" - ", " – ", " — ", " | ", ", "]
             .compactMap({ name.range(of: $0, options: .backwards) })
@@ -37,6 +38,7 @@ enum MonidRows {
               localities.contains(where: { normalized($0) == normalized(area) }) else { return result }
         result["display_name"] = title
         result["area"] = area
+        result["reply_name"] = "\(title), \(area)"
         return result
     }
 

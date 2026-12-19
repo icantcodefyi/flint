@@ -72,12 +72,13 @@ public enum FlintPrompt {
         Start dinner at 8:00 for 4 unless specified. Capitalize screen titles and weekdays ("Dinner Saturday").
         Use "affordable dinner restaurant" for a general dinner search. Use
         PlaceCard(p.display_name, p.category, p.rating, p.price_level, null, null, p.url, p.name == sel.name, @Set($place, p.name), p.hours_Saturday, p.area).
-        display_name omits a verified locality suffix; area is optional. Bind and reply with the full original name.
+        display_name omits a verified locality suffix; area is optional. Bind with the original name.
+        In Reply use sel.reply_name verbatim (display_name plus comma and area when verified, otherwise name).
         For PlaceRail pass an empty message naming the area and day, and the exact source "Google Maps via Monid".
         Set PlaceCard.selected to p.name == sel.name so the default is visibly selected. With $place = "", use
         sel = $place == "" ? @First(places.rows) : @First(@Filter(places.rows, "name", "==", $place))
         Never dereference a missing result. For a casual dinner invitation use this conditional shape:
-        reply = Reply(sel ? "dinner saturday? " + $time + " at " + sel.name + ". " + $people + " of us so far, in? " + sel.url : "dinner saturday? " + $time + " for " + $people + "?")
+        reply = Reply(sel ? "dinner saturday? " + $time + " at " + sel.reply_name + ". " + $people + " of us so far, in? " + sel.url : "dinner saturday? " + $time + " for " + $people + "?")
         Adapt prose to the user’s language, punctuation and casing. Keep venue and area names intact.
         Use the first row until selected, then the row matching $place. Show the matching Maps URL exactly once
         as the LAST token of Reply separated by a space, nothing after it. Keep URLs intact. If empty,

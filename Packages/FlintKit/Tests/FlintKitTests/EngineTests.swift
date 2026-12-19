@@ -206,9 +206,11 @@ struct RecordedScreens {
         if name == "dinner" {
             var toit = ctx
             let id = try #require(ctx.queryResults.keys.first)
-            toit.queryResults[id] = try OpenUIValue(json: #"{"rows":[{"name":"Toit, Indiranagar","display_name":"Toit","area":"Indiranagar","url":"https://maps.google.com/?q=Toit"}]}"#)
+            toit.queryResults[id] = try OpenUIValue(json: #"{"rows":[{"name":"Toit, Indiranagar","display_name":"Toit","reply_name":"Toit, Indiranagar","area":"Indiranagar","url":"https://maps.google.com/?q=Toit"}]}"#)
             #expect(try reply(toit).contains("at Toit, Indiranagar"))
-            #expect(initial.contains("at Kota Kachori - Indira Nagar"))
+            #expect(initial.contains("at Kota Kachori, Indira Nagar"))
+            let first = try #require(ctx.queryResults[id]?[key: "rows"]?.arrayValue?.first)
+            #expect(initial.hasSuffix(try #require(first[key: "url"]?.stringValue)))
             var empty = ctx
             empty.queryResults = [:]
             let pending = try reply(empty)
@@ -255,11 +257,12 @@ struct RecordedScreens {
             let rows = try #require(try OpenUIValue(json: data)[key: "rows"]?.arrayValue)
             for row in rows {
                 let place = try #require(row[key: "name"]?.stringValue)
+                let replyName = try #require(row[key: "reply_name"]?.stringValue)
                 let url = try #require(row[key: "url"]?.stringValue)
                 _ = store.set("$place", .string(place))
                 ctx.state = store.snapshot
                 let message = try reply(ctx)
-                #expect(message.hasSuffix(url) && message.contains(place))
+                #expect(message.hasSuffix(url) && message.contains(replyName))
                 #expect(!message.contains("₹") && message.count <= 200)
                 let prose = String(message.dropLast(url.count))
                 #expect(prose.hasPrefix("dinner saturday?"))
