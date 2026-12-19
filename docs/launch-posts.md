@@ -46,28 +46,33 @@ First reply, straight away, so the main post stays clean:
 
 ## LinkedIn post
 
-Tag the OpenUI page (it is "OpenUI" on LinkedIn, @openuidev on X). Attach the same video natively.
+Tag the OpenUI page (it is "OpenUI" on LinkedIn, @openuidev on X). Upload Brand/readme/flint-launch.mp4
+natively, not as a link. Paste the project link once the entry is accepted.
 
-> I replaced my iPhone keyboard with one that doesn't type.
+> My iPhone keyboard turns into an app.
 >
-> It's called Flint, and it's my Wildcard entry for Burn The Chat, the OpenUI buildathon. The brief was to stop AI answering with walls of text. I took it literally and did it inside the chat apps themselves.
+> It's called Flint, and it's my Wildcard entry for Burn The Chat, the OpenUI buildathon. The brief was to stop AI answering with walls of text. I tried doing it inside the chat itself.
 >
-> You are in WhatsApp. You type "dinner saturday?" and tap one key. The keyboard grows into a small app: real places near you, time chips, a headcount. Each tap rewrites the message in WhatsApp's own text field. You press send. In iMessage the reply is a card, and friends vote inside the bubble until the plan locks.
+> You type "Dinner Saturday?" in Messages and tap the spark. The keys fold away and the keyboard becomes a small screen: real places open that night, times, a headcount. Every tap rewrites the message in the text field. Then you press send, and it's a keyboard again.
 >
-> A few things I cared about:
+> Because it's a keyboard, it works anywhere there's a text field. In Apple Maps, the same tap puts just the place name in the search box. In iMessage, the reply can be a poll your friends vote on inside the bubble.
 >
-> - It reads your draft only when you tap. Nothing leaves the phone while you type.
-> - It never presses send. The message is always yours to send.
-> - The model never writes a number. A bill split is computed by code.
-> - It is native SwiftUI in a keyboard extension. No web view.
+> A few rules I held it to:
 >
-> Under it: the model answers in OpenUI Lang, which the keyboard renders while it streams. Claude writes the screen. Monid supplies the real places and weather.
+> - It reads your draft only when you tap the spark.
+> - It never presses send. The message is always yours.
+> - The model never does the maths. Splits and totals are computed in code.
+> - It's native SwiftUI inside a keyboard extension, with no web view.
 >
-> Code and a 60-second demo are below. It is on the Burn The Chat leaderboard until Dec 21.
+> How it works: Claude answers in OpenUI Lang, and the keyboard renders it natively while it streams. Monid supplies the live places, with a hard cost cap of $0.05 per screen. The typing side, swipe included, is built on Hex, an open-source keyboard by anomalyco.
+>
+> The code is open, and the 28-second film is below. It's on the Burn The Chat leaderboard until Dec 21.
 >
 > @OpenUI
 > [project link]
 > https://github.com/icantcodefyi/flint
+>
+> Music in the film: "Origami" by Scott Buckley (CC BY 4.0), scottbuckley.com.au
 
 ## Three follow-ups
 
