@@ -20,6 +20,7 @@ struct SettingsView: View {
 
     @State private var latestReceipt: FlintReceipt? = nil
     @State private var recentCount: Int = 0
+    @ScaledMetric(relativeTo: .body) private var settingsIconSize: CGFloat = 29
 
     private let models: [(id: String, name: String)] = [
         ("claude-opus-5-5", "Claude Opus 5.5"),
@@ -96,7 +97,7 @@ struct SettingsView: View {
         } header: {
             Text("How you text")
         } footer: {
-            Text("Up to three samples stored on this iPhone in the shared app group and sent to Claude with requests so Flint matches your casing and punctuation. Never sent to Monid.")
+            Text("Used so replies sound like you. Sent to Claude only.")
         }
     }
 
@@ -104,6 +105,26 @@ struct SettingsView: View {
 
     private var privacyAndActivitySection: some View {
         Section {
+            NavigationLink {
+                WhatFlintSendsView()
+            } label: {
+                HStack(spacing: 12) {
+                    let badgeSide = min(settingsIconSize, 40)
+                    Image(systemName: "hand.raised.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: badgeSide, height: badgeSide)
+                        .background(
+                            Color.blue,
+                            in: RoundedRectangle(cornerRadius: badgeSide * 0.24, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+
+                    Text("What Flint sends")
+                        .foregroundStyle(.primary)
+                }
+            }
+
             if let receipt = latestReceipt {
                 NavigationLink {
                     LastRequestReceiptView(receipt: receipt) {
@@ -169,8 +190,6 @@ struct SettingsView: View {
             }
         } header: {
             Text("Privacy and receipts")
-        } footer: {
-            Text("Flint reads your draft only when you tap the spark, and never presses send — you do. Claude receives your request and draft, a copied message only if you tap it, app, locale/time, area, up to three \"How you text\" samples, and on follow-ups up to 12 earlier turns plus your choices. Monid receives lookup details only (place, weather, or movie queries — no chat text). Stored on this iPhone only: recent screens (24 h), the last request receipt, your samples, and settings.")
         }
     }
 
@@ -466,5 +485,133 @@ private struct LastRequestReceiptView: View {
         case .messages: "iMessage"
         case .app: "Playground"
         }
+    }
+}
+
+// MARK: - What Flint Sends Detail View
+
+private struct WhatFlintSendsView: View {
+    var body: some View {
+        List {
+            Section {
+                PrivacyDetailRow(
+                    symbol: "text.bubble",
+                    tint: AppTheme.accent,
+                    title: "Your request and draft"
+                )
+                PrivacyDetailRow(
+                    symbol: "doc.on.clipboard",
+                    tint: AppTheme.accent,
+                    title: "A copied message",
+                    subtitle: "Only if you tap it"
+                )
+                PrivacyDetailRow(
+                    symbol: "globe",
+                    tint: AppTheme.accent,
+                    title: "The app you’re in",
+                    subtitle: "Language, time zone and time"
+                )
+                PrivacyDetailRow(
+                    symbol: "mappin.and.ellipse",
+                    tint: AppTheme.accent,
+                    title: "Your area"
+                )
+                PrivacyDetailRow(
+                    symbol: "text.quote",
+                    tint: AppTheme.accent,
+                    title: "“How you text” samples",
+                    subtitle: "Up to three"
+                )
+                PrivacyDetailRow(
+                    symbol: "bubble.left.and.bubble.right",
+                    tint: AppTheme.accent,
+                    title: "Earlier turns and your choices",
+                    subtitle: "On follow-ups, up to 12 turns"
+                )
+            } header: {
+                Text("Claude (when you tap the spark)")
+            }
+
+            Section {
+                PrivacyDetailRow(
+                    symbol: "magnifyingglass",
+                    tint: .blue,
+                    title: "Lookup details only",
+                    subtitle: "Such as “restaurants near Indiranagar”"
+                )
+                PrivacyDetailRow(
+                    symbol: "hand.raised.slash",
+                    tint: .blue,
+                    title: "Never your chat text"
+                )
+            } header: {
+                Text("Monid (for live places, weather and movies)")
+            }
+
+            Section {
+                PrivacyDetailRow(
+                    symbol: "clock.arrow.circlepath",
+                    tint: .green,
+                    title: "Recent screens",
+                    subtitle: "Kept for 24 hours"
+                )
+                PrivacyDetailRow(
+                    symbol: "doc.text",
+                    tint: .green,
+                    title: "The last request receipt"
+                )
+                PrivacyDetailRow(
+                    symbol: "text.quote",
+                    tint: .green,
+                    title: "Your “How you text” samples"
+                )
+                PrivacyDetailRow(
+                    symbol: "gearshape",
+                    tint: .green,
+                    title: "Your settings"
+                )
+            } header: {
+                Text("On this iPhone only")
+            } footer: {
+                Text("Flint reads your draft only when you tap the spark, and never presses send. You do.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("What Flint sends")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PrivacyDetailRow: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    var subtitle: String? = nil
+
+    @ScaledMetric(relativeTo: .body) private var iconColumnWidth: CGFloat = 24
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body)
+                .foregroundStyle(tint)
+                .frame(width: min(iconColumnWidth, 34), alignment: .center)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, 1)
     }
 }
