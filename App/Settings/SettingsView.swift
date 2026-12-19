@@ -96,7 +96,7 @@ struct SettingsView: View {
         } header: {
             Text("How you text")
         } footer: {
-            Text("Up to three sample messages stored in the app group so Flint matches your casing and punctuation. Never sent to Monid.")
+            Text("Up to three samples stored on this iPhone in the shared app group and sent to Claude with requests so Flint matches your casing and punctuation. Never sent to Monid.")
         }
     }
 
@@ -170,7 +170,7 @@ struct SettingsView: View {
         } header: {
             Text("Privacy and receipts")
         } footer: {
-            Text("Only the text you choose when you tap the spark leaves your iPhone. Keystrokes are never recorded or sent.")
+            Text("Flint reads your draft only when you tap the spark, and never presses send — you do. Claude receives your request and draft, a copied message only if you tap it, app, locale/time, area, up to three \"How you text\" samples, and on follow-ups up to 12 earlier turns plus your choices. Monid receives lookup details only (place, weather, or movie queries — no chat text). Stored on this iPhone only: recent screens (24 h), the last request receipt, your samples, and settings.")
         }
     }
 

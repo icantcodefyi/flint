@@ -164,17 +164,17 @@ struct PlaygroundView: View {
                     } label: {
                         Text(scenario.shortTitle)
                             .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Brand.chalk : .primary)
+                            .foregroundStyle(isSelected ? AppTheme.selectedChipText : .primary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(
                                 Capsule()
-                                    .fill(isSelected ? AppTheme.outgoingBubbleFill : Color(.secondarySystemGroupedBackground))
+                                    .fill(isSelected ? AppTheme.selectedChipFill : Color(.secondarySystemGroupedBackground))
                             )
                             .overlay(
                                 Capsule()
                                     .strokeBorder(
-                                        isSelected ? AppTheme.outgoingBubbleStroke : Color(.separator).opacity(0.35),
+                                        isSelected ? AppTheme.selectedChipStroke : Color(.separator).opacity(0.35),
                                         lineWidth: 0.75
                                     )
                             )
@@ -249,7 +249,7 @@ struct PlaygroundView: View {
         .padding(.bottom, 2)
     }
 
-    // MARK: - Chat Bubbles (Lighter Flint Ink on Light, Warm Elevated Stone on Dark, Link Chips)
+    // MARK: - Chat Bubbles (Warm Stone on Light, Elevated Stone on Dark, Link Chips)
 
     private func messageRow(_ message: ChatMessage) -> some View {
         VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 5) {

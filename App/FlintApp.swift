@@ -74,12 +74,13 @@ struct FlintApp: App {
         switch launchScreenOverride {
         case "launch":
             ZStack {
-                Color("LaunchBackground").ignoresSafeArea()
+                Color("LaunchBackground")
                 Image("LaunchMark")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 96, height: 96)
             }
+            .ignoresSafeArea()
         case "intro":
             LaunchIntroView(frozenStage: introStageOverride) {
                 hasSeenLaunchIntro = true

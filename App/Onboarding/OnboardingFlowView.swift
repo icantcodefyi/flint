@@ -146,106 +146,104 @@ struct OnboardingFlowView: View {
     // MARK: - Step 2: Enable Keyboard & Full Access Explainer
 
     private var setupStep: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Enable Flint keyboard")
-                            .font(.title2.weight(.bold))
-                            .tracking(-0.4)
-                        Text("Two toggles in iOS Settings, under a minute.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Enable Flint keyboard")
+                        .font(.title2.weight(.bold))
+                        .tracking(-0.4)
+                    Text("Two toggles in iOS Settings, under a minute.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
 
-                    // Live detection card
-                    VStack(spacing: 0) {
-                        statusRow(
-                            title: "Flint keyboard",
-                            detail: status.isKeyboardEnabled ? "Enabled" : "Not added yet",
-                            isComplete: status.isKeyboardEnabled
-                        )
-                        Divider().padding(.leading, 16)
-                        statusRow(
-                            title: "Allow Full Access",
-                            detail: status.hasFullAccess ? "Allowed" : "Needed to reach Claude and Monid",
-                            isComplete: status.hasFullAccess
-                        )
-                    }
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(.secondarySystemGroupedBackground))
+                // Live detection card
+                VStack(spacing: 0) {
+                    statusRow(
+                        title: "Flint keyboard",
+                        detail: status.isKeyboardEnabled ? "Enabled" : "Not added yet",
+                        isComplete: status.isKeyboardEnabled
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
-                    )
-
-                    // Clear iOS path steps
-                    VStack(alignment: .leading, spacing: 12) {
-                        stepInstruction(
-                            number: "1",
-                            title: "Add the keyboard",
-                            detail: "Settings > General > Keyboard > Keyboards > Add New Keyboard > Flint"
-                        )
-                        stepInstruction(
-                            number: "2",
-                            title: "Allow Full Access",
-                            detail: "Tap Flint in the Keyboards list, then turn on Allow Full Access."
-                        )
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(.secondarySystemGroupedBackground))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
-                    )
-
-                    // Full Access plain-language explainer (3 lines for / 3 lines never)
-                    VStack(alignment: .leading, spacing: 11) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("What Full Access is for")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-
-                            explainerLine("Reaching Claude and Monid when you tap the spark.")
-                            explainerLine("Haptics and the strike sound.")
-                            explainerLine("Reading a copied message only when you tap it.")
-                        }
-
-                        Divider()
-
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("What never happens")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-
-                            explainerLine("Nothing is sent while you type.")
-                            explainerLine("Nothing is stored off your iPhone.")
-                            explainerLine("Flint never presses send.")
-                        }
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(.secondarySystemGroupedBackground))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
+                    Divider().padding(.leading, 16)
+                    statusRow(
+                        title: "Allow Full Access",
+                        detail: status.hasFullAccess ? "Allowed" : "Needed to reach Claude and Monid",
+                        isComplete: status.hasFullAccess
                     )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 20)
-            }
-            .scrollIndicators(.hidden)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
+                )
 
+                // Clear iOS path steps
+                VStack(alignment: .leading, spacing: 12) {
+                    stepInstruction(
+                        number: "1",
+                        title: "Add the keyboard",
+                        detail: "Settings > General > Keyboard > Keyboards > Add New Keyboard > Flint"
+                    )
+                    stepInstruction(
+                        number: "2",
+                        title: "Allow Full Access",
+                        detail: "Tap Flint in the Keyboards list, then turn on Allow Full Access."
+                    )
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
+                )
+
+                // Full Access plain-language privacy explainer
+                VStack(alignment: .leading, spacing: 11) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("What Full Access is for")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+
+                        explainerLine("Sending your request, draft, app context, area, and optional writing samples to Claude when you tap the spark (follow-ups also include earlier turns and choices).")
+                        explainerLine("Sending lookup details only (place, weather, or movie queries) to Monid.")
+                        explainerLine("Haptics, the strike sound, and reading a copied message only when you tap it.")
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("What never happens")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+
+                        explainerLine("Flint reads your draft only when you tap the spark — nothing is sent while you type.")
+                        explainerLine("Flint never presses send — you do.")
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 0.75)
+                )
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
+        }
+        .contentMargins(.bottom, 16, for: .scrollContent)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomBar {
                 if status.isFullyReady {
                     primaryButton("Try a starter") {
@@ -301,17 +299,17 @@ struct OnboardingFlowView: View {
                             } label: {
                                 Text(starter.title)
                                     .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? Brand.chalk : .primary)
+                                    .foregroundStyle(isSelected ? AppTheme.selectedChipText : .primary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 7)
                                     .background(
                                         Capsule()
-                                            .fill(isSelected ? AppTheme.outgoingBubbleFill : Color(.secondarySystemGroupedBackground))
+                                            .fill(isSelected ? AppTheme.selectedChipFill : Color(.secondarySystemGroupedBackground))
                                     )
                                     .overlay(
                                         Capsule()
                                             .strokeBorder(
-                                                isSelected ? AppTheme.outgoingBubbleStroke : Color(.separator).opacity(0.35),
+                                                isSelected ? AppTheme.selectedChipStroke : Color(.separator).opacity(0.35),
                                                 lineWidth: 0.75
                                             )
                                     )

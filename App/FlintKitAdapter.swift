@@ -13,10 +13,31 @@ enum AppTheme {
     static let spring = Animation.spring(response: 0.30, dampingFraction: 1.0)
     static let quickSpring = Animation.spring(response: 0.22, dampingFraction: 1.0)
 
-    /// Lighter outgoing bubble fill:
-    /// Light mode = Flint ink (`#141311`) at 92% (softer and warmer than pure black).
-    /// Dark mode = warm elevated Flint stone (`#2E2C29`) so dark threads stay calm without glaring white blocks.
+    /// Warm light outgoing bubble (`#EEEAE5`) with primary text in light mode;
+    /// warm elevated Flint stone (`#2E2C29`) with primary text in dark mode.
     static var outgoingBubbleFill: Color {
+        Color(uiColor: UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 46.0 / 255.0, green: 44.0 / 255.0, blue: 41.0 / 255.0, alpha: 1.0)
+            }
+            return UIColor(red: 238.0 / 255.0, green: 234.0 / 255.0, blue: 229.0 / 255.0, alpha: 1.0)
+        })
+    }
+
+    /// Outgoing bubble text: adaptive primary ink (dark on light `#EEEAE5`, light on dark `#2E2C29`).
+    static let outgoingBubbleText = Color.primary
+
+    /// Subtle hairline border for outgoing bubbles in light and dark modes.
+    static var outgoingBubbleStroke: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(white: 1.0, alpha: 0.08)
+                : UIColor(red: 20.0 / 255.0, green: 19.0 / 255.0, blue: 17.0 / 255.0, alpha: 0.06)
+        })
+    }
+
+    /// Selected chip styling (scenario / starter selector pills), split from bubble fill so labels stay high-contrast.
+    static var selectedChipFill: Color {
         Color(uiColor: UIColor { traits in
             if traits.userInterfaceStyle == .dark {
                 return UIColor(red: 46.0 / 255.0, green: 44.0 / 255.0, blue: 41.0 / 255.0, alpha: 1.0)
@@ -25,14 +46,14 @@ enum AppTheme {
         })
     }
 
-    /// Outgoing bubble text: Brand chalk (`#F6F5F3`) in both light and dark modes.
-    static let outgoingBubbleText = Brand.chalk
+    /// High-contrast label on `selectedChipFill` in both appearances.
+    static let selectedChipText = Brand.chalk
 
-    /// Subtle border for outgoing bubbles in dark mode only.
-    static var outgoingBubbleStroke: Color {
+    /// Subtle hairline border for selected chips in dark mode.
+    static var selectedChipStroke: Color {
         Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
-                ? UIColor(white: 1.0, alpha: 0.08)
+                ? UIColor(white: 1.0, alpha: 0.12)
                 : UIColor.clear
         })
     }
@@ -126,7 +147,7 @@ enum ChatMessageParser {
         let host = (url.host ?? "").lowercased()
         let path = url.path.lowercased()
         if host.contains("maps.google") || host.contains("maps.app.goo.gl") || host.contains("maps.apple") || path.hasPrefix("/maps") {
-            return ("Maps", "mappin.and.ellipse")
+            return ("Maps", "map.fill")
         }
         let shortHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         return (shortHost.isEmpty ? "Link" : shortHost, "link")
@@ -167,15 +188,16 @@ struct ChatBubbleBody: View {
                                     .font(.caption2.weight(.semibold))
                                     .opacity(0.7)
                             }
-                            .foregroundStyle(isOutgoing ? Brand.chalk : .primary)
+                            .foregroundStyle(.primary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(
                                 Capsule()
-                                    .fill(isOutgoing ? Color.white.opacity(0.14) : Color(.tertiarySystemFill))
+                                    .fill(Color(.tertiarySystemFill))
                             )
                         }
                         .buttonStyle(FlintPressButtonStyle())
+                        .accessibilityLabel(link.label == "Maps" ? "Open Maps" : "Open \(link.label)")
                     }
                 }
             }
