@@ -1,7 +1,7 @@
 import FlintKit
 import UIKit
 
-/// Lightweight geometric description of a single keycap taken from `QWERTYBoardView`.
+/// Lightweight geometric description of a single keycap taken from `FlintBoardView`.
 /// Contains no bitmaps or UIView snapshots so transition memory stays near zero (< 50 KB).
 struct KeycapGeometrySnapshot {
     let kind: KeyKind
@@ -9,8 +9,7 @@ struct KeycapGeometrySnapshot {
     let column: Int
     let frameInBoard: CGRect
     let cornerRadius: CGFloat
-    let isShiftActive: Bool
-    let returnStyle: ReturnVisualStyle
+    let isAction: Bool
 }
 
 /// Pure transition overlay that morphs the 31–33 solid QWERTY keycaps into the exact skeleton
@@ -69,7 +68,7 @@ final class KeysToScreenTransition {
 
     struct ExpandContext {
         let container: UIView
-        let boardView: QWERTYBoardView
+        let boardView: FlintBoardView
         let sparkBarView: UIView
         let expandedView: UIView
         let isDark: Bool
@@ -116,7 +115,7 @@ final class KeysToScreenTransition {
         )
 
         let yOffsetToExpanded = ctx.expandedHeight - ctx.collapsedHeight
-        let boardOriginYInExpanded = yOffsetToExpanded + ctx.sparkBarHeight
+        let boardOriginYInExpanded = yOffsetToExpanded
 
         let assignments = buildKeyAssignments(
             snapshots: snapshots,
@@ -260,7 +259,7 @@ final class KeysToScreenTransition {
 
     struct CollapseContext {
         let container: UIView
-        let boardView: QWERTYBoardView
+        let boardView: FlintBoardView
         let sparkBarView: UIView
         let expandedView: UIView?
         let isDark: Bool
@@ -307,7 +306,7 @@ final class KeysToScreenTransition {
         )
 
         let yOffsetToExpanded = ctx.expandedHeight - ctx.collapsedHeight
-        let boardOriginYInExpanded = yOffsetToExpanded + ctx.sparkBarHeight
+        let boardOriginYInExpanded = yOffsetToExpanded
 
         let assignments = buildKeyAssignments(
             snapshots: snapshots,
@@ -442,7 +441,10 @@ final class KeysToScreenTransition {
                     width: ctx.container.bounds.width > 10 ? ctx.container.bounds.width : width,
                     height: ctx.expandedHeight
                 )
+                // Keep the temporary overlay behind the bar during its fade.
+                // The board owns pop-ups that extend over the bar on row one.
                 ctx.container.bringSubviewToFront(ctx.sparkBarView)
+                ctx.container.bringSubviewToFront(ctx.boardView)
             }
 
             let sparkIn = UIViewPropertyAnimator(duration: 0.13, curve: .easeOut) {
@@ -933,11 +935,9 @@ private struct MorphColors {
     let donePillFill: UIColor
 
     private let letterKeyOpaque: UIColor
-    private let modifierKeyOpaque: UIColor
-    private let shiftActiveOpaque: UIColor
     private let blueActionOpaque: UIColor
 
-    init(isDark: Bool, palette: KeyboardPalette) {
+    init(isDark: Bool, palette: FullKeyboardPalette) {
         self.isDark = isDark
         self.keyShadowOpacity = isDark ? 0.48 : 0.30
 
@@ -957,32 +957,12 @@ private struct MorphColors {
         let brandSpark = UIColor(red: 1.0, green: 90.0 / 255.0, blue: 31.0 / 255.0, alpha: 0.22)
         self.donePillFill = Self.composite(foreground: brandSpark, over: surface)
 
-        // Resolved opaque keycap fills matching `QWERTYBoardView` over the iOS keyboard material
-        // (dark-mode values calibrated to exact iOS 18 system dark keyboard RGB: 90/255 letters, 53/255 modifiers).
-        if isDark {
-            self.letterKeyOpaque = UIColor(white: 90.0 / 255.0, alpha: 1.0)
-            self.modifierKeyOpaque = UIColor(white: 53.0 / 255.0, alpha: 1.0)
-            self.shiftActiveOpaque = palette.shiftActiveFill
-        } else {
-            let lightBackdrop = UIColor(red: 0.82, green: 0.835, blue: 0.855, alpha: 1.0)
-            self.letterKeyOpaque = Self.composite(foreground: palette.letterKeyFill, over: lightBackdrop)
-            self.modifierKeyOpaque = Self.composite(foreground: palette.modifierKeyFill, over: lightBackdrop)
-            self.shiftActiveOpaque = Self.composite(foreground: palette.shiftActiveFill, over: lightBackdrop)
-        }
-        self.blueActionOpaque = palette.blueActionFill.resolvedColor(with: traits)
+        self.letterKeyOpaque = Self.composite(foreground: palette.keyFill, over: palette.backdrop)
+        self.blueActionOpaque = palette.actionFill.resolvedColor(with: traits)
     }
 
     func keyFill(for snap: KeycapGeometrySnapshot) -> UIColor {
-        switch snap.kind {
-        case .character, .space:
-            return letterKeyOpaque
-        case .shift:
-            return snap.isShiftActive ? shiftActiveOpaque : modifierKeyOpaque
-        case .delete, .layerSwitch, .globe:
-            return modifierKeyOpaque
-        case .returnKey:
-            return snap.returnStyle == .blueAction ? blueActionOpaque : modifierKeyOpaque
-        }
+        snap.kind == .returnKey && snap.isAction ? blueActionOpaque : letterKeyOpaque
     }
 
     private static func composite(foreground: UIColor, over background: UIColor) -> UIColor {

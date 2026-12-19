@@ -134,8 +134,9 @@ struct Split: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: person.included ? "checkmark.circle.fill" : "circle")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(person.included ? FlintTheme.accent : FlintTheme.labelTertiary)
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(person.included ? FlintTheme.onAccent : FlintTheme.labelTertiary, FlintTheme.accent)
 
                             SwiftUI.Text(person.name)
                                 .font(FlintTheme.Typography.bodyMedium)
@@ -597,7 +598,7 @@ struct Reply: View {
     var body: some View {
         let parsedReply = parsed
         let bubble = Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize > .xLarge {
                 VStack(alignment: .leading, spacing: 10) {
                     replyHeader(parsedReply)
 
@@ -607,7 +608,7 @@ struct Reply: View {
                             .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelSecondary : FlintTheme.labelPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.numericText())
+                            .contentTransition(bridge?.surface == .keyboard ? .identity : .numericText())
                     }
                     .frame(maxHeight: 140)
 
@@ -623,11 +624,12 @@ struct Reply: View {
                             .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelSecondary : FlintTheme.labelPrimary)
                             .lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.numericText())
+                            .contentTransition(bridge?.surface == .keyboard ? .identity : .numericText())
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     primaryActionButton(parsedReply, fullWidth: false)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
@@ -649,7 +651,13 @@ struct Reply: View {
                         .padding(.top, 6)
                         .padding(.bottom, 8)
                 }
-                .background(.regularMaterial)
+                .background {
+                    if bridge?.surface == .keyboard {
+                        FlintTheme.canvasBackground
+                    } else {
+                        Rectangle().fill(.regularMaterial)
+                    }
+                }
             } else {
                 bubble
             }
@@ -712,11 +720,12 @@ struct Reply: View {
         } label: {
             HStack(spacing: 5) {
                 SwiftUI.Text(resolvedButtonLabel)
-                    .font(.system(.subheadline, design: .default, weight: .semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(fullWidth ? 0.5 : 1)
                 Image(systemName: resolvedButtonIcon)
-                    .font(.caption.weight(.bold))
             }
+            .font(.body.weight(.bold))
+            .dynamicTypeSize(.large...)
             .foregroundStyle(canSend ? FlintTheme.onAccent : FlintTheme.labelSecondary)
             .padding(.horizontal, 14)
             .frame(maxWidth: fullWidth ? .infinity : nil)

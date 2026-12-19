@@ -67,7 +67,8 @@ public struct FlintGallery: View {
                             loadFixture(fixture, mode: .rest, ratio: nil)
                         } label: {
                             SwiftUI.Text(fixture.name)
-                                .font(FlintTheme.Typography.caption.weight(active ? .semibold : .medium))
+                                .font(.body.weight(active ? .bold : .medium))
+                                .dynamicTypeSize(.large...)
                                 .foregroundStyle(active ? FlintTheme.onAccent : FlintTheme.labelPrimary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
@@ -172,7 +173,8 @@ public struct FlintGallery: View {
                             HStack {
                                 Spacer(minLength: 44)
                                 SwiftUI.Text(FlintReplyParser.parse(lastSent.text).displayBody)
-                                    .font(FlintTheme.Typography.body)
+                                    .font(.body.weight(.bold))
+                                    .dynamicTypeSize(.large...)
                                     .foregroundStyle(FlintTheme.onAccent)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)

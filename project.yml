@@ -20,7 +20,10 @@ targets:
   Flint:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+      - path: ThirdParty/Hex/Acknowledgements.txt
+        buildPhase: resources
     dependencies:
       - package: FlintKit
       - target: FlintKeyboard
@@ -48,7 +51,11 @@ targets:
   FlintKeyboard:
     type: app-extension
     platform: iOS
-    sources: [Keyboard]
+    sources:
+      - path: Keyboard
+        excludes: [Hex/TypingModel]
+      - path: Keyboard/Hex/TypingModel
+        buildPhase: resources
     dependencies: [{ package: FlintKit }]
     entitlements:
       path: Config/Keyboard.entitlements
@@ -89,3 +96,19 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.aniruddhdubge.flint.messages
         ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
+
+  FlintKeyboardTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KeyboardTests
+      - path: Keyboard/Hex
+        excludes: [TypingModel]
+      - path: Keyboard/Hex/TypingModel
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.aniruddhdubge.flint.keyboardtests
+        GENERATE_INFOPLIST_FILE: YES
+    scheme:
+      testTargets: [FlintKeyboardTests]

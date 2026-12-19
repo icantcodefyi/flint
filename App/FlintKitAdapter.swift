@@ -12,6 +12,9 @@ enum AppTheme {
     /// Critically damped Apple springs (no gratuitous bounce).
     static let spring = Animation.spring(response: 0.30, dampingFraction: 1.0)
     static let quickSpring = Animation.spring(response: 0.22, dampingFraction: 1.0)
+    static let enter = Animation.spring(duration: 0.34, bounce: 0)
+    static let exit = Animation.spring(duration: 0.26, bounce: 0)
+    static let staggerInterval: TimeInterval = 0.05
 
     /// Warm light outgoing bubble (`#EEEAE5`) with primary text in light mode;
     /// warm elevated Flint stone (`#2E2C29`) with primary text in dark mode.
@@ -62,11 +65,12 @@ enum AppTheme {
 // MARK: - Pressed State Style (Visible in Screen Recordings)
 
 struct FlintPressButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var pressedScale: CGFloat = 0.97
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
             .opacity(configuration.isPressed ? 0.86 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -205,6 +209,57 @@ struct ChatBubbleBody: View {
     }
 }
 
+// MARK: - Onboarding Screenshot Overrides
+
+enum SetupStateOverride: String {
+    case notAdded
+    case added
+}
+
+enum TryStateOverride: String {
+    case a
+    case b
+    case c
+    case d
+    case f
+}
+
+// MARK: - Simulated Finger Tap Dot (Shared Between Screen 1 & Screen 2 Loops)
+
+struct TapDotView: View {
+    let trigger: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var scale: CGFloat = 0.6
+    @State private var opacity: Double = 0
+
+    var body: some View {
+        Circle()
+            .fill(Color.primary.opacity(0.18))
+            .frame(width: 28, height: 28)
+            .scaleEffect(reduceMotion ? 1.0 : scale)
+            .opacity(reduceMotion ? 0 : opacity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: trigger) {
+                guard trigger > 0, !reduceMotion else {
+                    opacity = 0
+                    return
+                }
+                scale = 0.6
+                opacity = 1
+                withAnimation(.easeOut(duration: 0.12)) {
+                    scale = 1.0
+                }
+                try? await Task.sleep(for: .milliseconds(220)) // 0.12 s grow + 0.10 s hold
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.20)) {
+                    opacity = 0
+                }
+            }
+    }
+}
+
 // MARK: - Keyboard Enablement & Full Access Detection
 
 @MainActor
@@ -213,14 +268,26 @@ final class KeyboardSetupStatus {
     static let keyboardBundleID = "dev.aniruddhdubge.flint.keyboard"
     static let appGroupID = "group.dev.aniruddhdubge.flint"
     static let fullAccessKey = "flint.keyboard.lastSeenFullAccess"
+    static let practiceUntilKey = "flint.onboarding.practiceUntil"
+    nonisolated static let heartbeatDarwinName = "dev.aniruddhdubge.flint.keyboard.heartbeat"
 
     private(set) var isKeyboardEnabled: Bool = false
     private(set) var hasFullAccess: Bool = false
     private(set) var lastSeenFullAccess: Date?
-    private(set) var isFlintActiveNow: Bool = false
 
     init() {
         refresh()
+        registerDarwinHeartbeatObserver()
+    }
+
+    deinit {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterRemoveObserver(
+            center,
+            Unmanaged.passUnretained(self).toOpaque(),
+            CFNotificationName(Self.heartbeatDarwinName as CFString),
+            nil
+        )
     }
 
     var isFullyReady: Bool {
@@ -232,12 +299,57 @@ final class KeyboardSetupStatus {
         let fullAccessDate = readFullAccessTimestamp()
         lastSeenFullAccess = fullAccessDate
         hasFullAccess = fullAccessDate != nil
-        isFlintActiveNow = detectCurrentlyActiveKeyboard()
     }
 
-    func openKeyboardSettings() {
+    static let resumeKey = "flint.onboarding.returningFromSettings"
+
+    func openKeyboardSettings(fromOnboarding: Bool = false) {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        // Changing Full Access can terminate the containing app in Settings.
+        if fromOnboarding { UserDefaults.standard.set(true, forKey: Self.resumeKey) }
         UIApplication.shared.open(url)
+    }
+
+    /// Marks onboarding try-it practice mode active in the shared App Group so the keyboard
+    /// plays the bundled dinner recording with zero API calls or network traffic.
+    func beginOnboardingPractice(duration: TimeInterval = 600) {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupID) else { return }
+        defaults.set(Date().addingTimeInterval(duration), forKey: Self.practiceUntilKey)
+    }
+
+    /// Clears the onboarding practice flag from the shared App Group.
+    func endOnboardingPractice() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupID) else { return }
+        defaults.removeObject(forKey: Self.practiceUntilKey)
+    }
+
+    func modeMatchesFlint(_ mode: UITextInputMode) -> Bool {
+        let selector = NSSelectorFromString("identifier")
+        if mode.responds(to: selector),
+           let identifier = mode.perform(selector)?.takeUnretainedValue() as? String,
+           identifier.contains(Self.keyboardBundleID) {
+            return true
+        }
+        return mode.description.contains(Self.keyboardBundleID)
+    }
+
+    private func registerDarwinHeartbeatObserver() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            center,
+            observer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let status = Unmanaged<KeyboardSetupStatus>.fromOpaque(observer).takeUnretainedValue()
+                Task { @MainActor in
+                    status.refresh()
+                }
+            },
+            Self.heartbeatDarwinName as CFString,
+            nil,
+            .deliverImmediately
+        )
     }
 
     private func detectKeyboardEnabled() -> Bool {
@@ -251,21 +363,6 @@ final class KeyboardSetupStatus {
             return true
         }
         return false
-    }
-
-    private func detectCurrentlyActiveKeyboard() -> Bool {
-        guard let active = UITextInputMode.activeInputModes.first else { return false }
-        return modeMatchesFlint(active)
-    }
-
-    private func modeMatchesFlint(_ mode: UITextInputMode) -> Bool {
-        let selector = NSSelectorFromString("identifier")
-        if mode.responds(to: selector),
-           let identifier = mode.perform(selector)?.takeUnretainedValue() as? String,
-           identifier.contains(Self.keyboardBundleID) {
-            return true
-        }
-        return mode.description.contains(Self.keyboardBundleID)
     }
 
     private func readFullAccessTimestamp() -> Date? {
@@ -286,7 +383,7 @@ final class KeyboardSetupStatus {
             if let interval = TimeInterval(text), interval > 0 {
                 return Date(timeIntervalSince1970: interval)
             }
-            return ISO8601DateFormatter().date(from: text) ?? Date()
+            return ISO8601DateFormatter().date(from: text)
         }
         return nil
     }

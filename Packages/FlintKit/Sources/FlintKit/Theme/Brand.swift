@@ -19,11 +19,11 @@ public enum Brand {
     /// Warm near-black (`#141311`) — flint stone dark tone.
     public static let stone = Color(.sRGB, red: 20.0 / 255.0, green: 19.0 / 255.0, blue: 17.0 / 255.0, opacity: 1.0)
 
-    /// Neutral off-white (`#F6F5F3`) — light surface and high-contrast mark on spark orange.
+    /// Neutral off-white (`#F6F5F3`) — light surface and dark-mode ink.
     public static let chalk = Color(.sRGB, red: 246.0 / 255.0, green: 245.0 / 255.0, blue: 243.0 / 255.0, opacity: 1.0)
 
-    /// High-contrast foreground placed directly on `Brand.spark`.
-    public static let onSpark = chalk
+    /// White foreground placed directly on `Brand.spark`.
+    public static let onSpark = FlintTheme.onAccent
 
     // MARK: - Light / Dark Adaptive Colors
 

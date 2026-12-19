@@ -94,7 +94,9 @@ struct PlaceCard: View {
                 railContext?.select(name)
                 onSelect?()
             }
-            if reduceMotion {
+            // Avoid animating the entire reply dock when changing venues
+            // inside a memory-constrained keyboard. Keep the local button press.
+            if reduceMotion || bridge?.surface == .keyboard {
                 apply()
             } else {
                 withAnimation(FlintTheme.Motion.snappy) { apply() }
@@ -108,13 +110,15 @@ struct PlaceCard: View {
                         .foregroundStyle(FlintTheme.labelPrimary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
+                        .minimumScaleFactor(0.65)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Spacer(minLength: 4)
 
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelTertiary.opacity(0.75))
+                        .font(.body.weight(.semibold))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(isSelected ? FlintTheme.onAccent : FlintTheme.labelTertiary.opacity(0.75), FlintTheme.accent)
                         .padding(.top, 1)
                 }
 
@@ -439,8 +443,9 @@ struct OptionRail: View {
 
                         if isSelected {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(FlintTheme.accent)
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(FlintTheme.onAccent, FlintTheme.accent)
                         }
                     }
 
@@ -632,8 +637,9 @@ struct Poll: View {
 
                             HStack(spacing: 10) {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.body.weight(.medium))
-                                    .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelTertiary)
+                                    .font(.body.weight(.semibold))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(isSelected ? FlintTheme.onAccent : FlintTheme.labelTertiary, FlintTheme.accent)
 
                                 VStack(alignment: .leading, spacing: 1) {
                                     SwiftUI.Text(option.label)

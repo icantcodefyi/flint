@@ -12,8 +12,11 @@ struct FlintApp: App {
     @State private var showSetupSheet: Bool = false
     @State private var isPlayingFirstLaunchIntro: Bool = false
 
+    private let returningFromSettings: Bool
     private let launchScreenOverride: String?
     private let introStageOverride: Int?
+    private let setupStateOverride: SetupStateOverride?
+    private let tryStateOverride: TryStateOverride?
 
     init() {
         FlintSettings.seedFromInfoPlistIfNeeded()
@@ -21,6 +24,7 @@ struct FlintApp: App {
 
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-flint-reset-first-launch") {
+            UserDefaults.standard.removeObject(forKey: KeyboardSetupStatus.resumeKey)
             UserDefaults.standard.set(false, forKey: "flint.hasCompletedOnboarding")
             UserDefaults.standard.set(false, forKey: "flint.hasSeenLaunchIntro")
         }
@@ -39,8 +43,27 @@ struct FlintApp: App {
             self.introStageOverride = nil
         }
 
+        if let index = args.firstIndex(of: "-flint-setup-state"),
+           args.indices.contains(index + 1),
+           let override = SetupStateOverride(rawValue: args[index + 1]) {
+            self.setupStateOverride = override
+        } else {
+            self.setupStateOverride = nil
+        }
+
+        if let index = args.firstIndex(of: "-flint-try-state"),
+           args.indices.contains(index + 1),
+           let override = TryStateOverride(rawValue: args[index + 1].lowercased()) {
+            self.tryStateOverride = override
+        } else {
+            self.tryStateOverride = nil
+        }
+
         let seenIntro = UserDefaults.standard.bool(forKey: "flint.hasSeenLaunchIntro")
         let doneOnboarding = UserDefaults.standard.bool(forKey: "flint.hasCompletedOnboarding")
+        let resuming = launchScreenOverride == nil && UserDefaults.standard.bool(forKey: KeyboardSetupStatus.resumeKey)
+        self.returningFromSettings = resuming
+        self._showSetupSheet = State(initialValue: doneOnboarding && resuming)
         self._isPlayingFirstLaunchIntro = State(initialValue: !seenIntro && !doneOnboarding)
     }
 
@@ -51,6 +74,7 @@ struct FlintApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         keyboardStatus.refresh()
+                        UserDefaults.standard.removeObject(forKey: KeyboardSetupStatus.resumeKey)
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UITextInputMode.currentInputModeDidChangeNotification)) { _ in
@@ -60,7 +84,10 @@ struct FlintApp: App {
                     keyboardStatus.refresh()
                 }
                 .fullScreenCover(isPresented: $showSetupSheet) {
-                    OnboardingFlowView(status: keyboardStatus, initialStep: .setup) {
+                    OnboardingFlowView(
+                        status: keyboardStatus,
+                        initialStep: keyboardStatus.isKeyboardEnabled ? .tryIt : .setup
+                    ) {
                         hasCompletedOnboarding = true
                         showSetupSheet = false
                     }
@@ -86,15 +113,30 @@ struct FlintApp: App {
                 hasSeenLaunchIntro = true
             }
         case "onboarding":
-            OnboardingFlowView(status: keyboardStatus, initialStep: .welcome) {
+            OnboardingFlowView(
+                status: keyboardStatus,
+                initialStep: .welcome,
+                setupStateOverride: setupStateOverride,
+                tryStateOverride: tryStateOverride
+            ) {
                 hasCompletedOnboarding = true
             }
         case "setup":
-            OnboardingFlowView(status: keyboardStatus, initialStep: .setup) {
+            OnboardingFlowView(
+                status: keyboardStatus,
+                initialStep: .setup,
+                setupStateOverride: setupStateOverride,
+                tryStateOverride: tryStateOverride
+            ) {
                 hasCompletedOnboarding = true
             }
         case "tryit":
-            OnboardingFlowView(status: keyboardStatus, initialStep: .tryIt) {
+            OnboardingFlowView(
+                status: keyboardStatus,
+                initialStep: .tryIt,
+                setupStateOverride: setupStateOverride,
+                tryStateOverride: tryStateOverride
+            ) {
                 hasCompletedOnboarding = true
             }
         case "playground":
@@ -107,12 +149,19 @@ struct FlintApp: App {
             ZStack {
                 if hasCompletedOnboarding {
                     PlaygroundView(status: keyboardStatus, onOpenSetup: { showSetupSheet = true })
+                        .transition(.opacity)
                 } else {
-                    OnboardingFlowView(status: keyboardStatus, initialStep: .welcome) {
-                        withAnimation(AppTheme.spring) {
+                    OnboardingFlowView(
+                        status: keyboardStatus,
+                        initialStep: returningFromSettings ? .setup : .welcome,
+                        setupStateOverride: setupStateOverride,
+                        tryStateOverride: tryStateOverride
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.3)) {
                             hasCompletedOnboarding = true
                         }
                     }
+                    .transition(.opacity)
                 }
 
                 if isPlayingFirstLaunchIntro && !hasCompletedOnboarding {

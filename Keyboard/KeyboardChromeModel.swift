@@ -111,6 +111,7 @@ final class KeyboardChromeModel {
     var isExpanded: Bool = false
 
     /// Draft currently visible in the host text field.
+    var suggestions: [KeyboardSuggestion] = []
     var draftPreview: String = ""
     /// Metadata-only flag (`UIPasteboard.general.hasStrings`). Never reads string until tapped.
     var pasteboardHasStrings: Bool = false
@@ -151,7 +152,7 @@ final class KeyboardChromeModel {
     private var sessionReplayMode: Bool
 
     init() {
-        let replay = FlintSettings.replayMode
+        let replay = Self.shouldReplay
         self.sessionReplayMode = replay
         self.session = FlintSession(engine: replay ? .replay() : .live())
 
@@ -176,8 +177,14 @@ final class KeyboardChromeModel {
         }
     }
 
+    // The host can start or finish practice while this extension stays resident.
+    private static var shouldReplay: Bool {
+        let until = UserDefaults(suiteName: appGroupSuite)?.object(forKey: "flint.onboarding.practiceUntil") as? Date
+        return (until ?? .distantPast) > Date() || FlintSettings.replayMode
+    }
+
     func ensureSessionMatchesSettings() {
-        let replay = FlintSettings.replayMode
+        let replay = Self.shouldReplay
         if replay != sessionReplayMode {
             session.cancel()
             sessionReplayMode = replay

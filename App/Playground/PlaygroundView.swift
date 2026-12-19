@@ -91,9 +91,7 @@ struct PlaygroundView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Brand.Lockup(fontSize: 18)
-                }
+                leadingBrandToolbarItem
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         navigationPath.append(Route.gallery)
@@ -150,6 +148,24 @@ struct PlaygroundView: View {
     }
 
     // MARK: - Top Strips
+
+    @ToolbarContentBuilder
+    private var leadingBrandToolbarItem: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                Brand.Lockup(fontSize: 18)
+                    .fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Brand.Lockup(fontSize: 18)
+                    .fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+    }
 
     private var scenarioPickerStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -381,7 +397,7 @@ struct PlaygroundView: View {
                     openInlineCanvas(for: selectedScenario.friendMessage)
                 }
             } label: {
-                AppSparkMark(size: 16, color: isCanvasOpen ? .white : AppTheme.accent)
+                AppSparkMark(size: 17, color: isCanvasOpen ? FlintTheme.onAccent : AppTheme.accent)
                     .frame(width: 38, height: 38)
                     .background(
                         Circle().fill(isCanvasOpen ? AppTheme.accent : Color(.secondarySystemGroupedBackground))
@@ -396,7 +412,7 @@ struct PlaygroundView: View {
             .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
             .accessibilityLabel(isCanvasOpen ? "Close Flint" : "Open Flint screen")
 
-            TextField("Message \(selectedScenario.contactName)...", text: $draft, axis: .vertical)
+            TextField("Message \(selectedScenario.contactName)", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($isComposerFocused)
                 .padding(.horizontal, 14)
@@ -415,8 +431,8 @@ struct PlaygroundView: View {
                 sendOutgoingText(draft)
             } label: {
                 Image(systemName: "arrow.up")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(canSend ? .white : Color(.tertiaryLabel))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(canSend ? FlintTheme.onAccent : Color(.tertiaryLabel))
                     .frame(width: 38, height: 38)
                     .background(
                         Circle().fill(canSend ? AppTheme.accent : Color(.tertiarySystemGroupedBackground))

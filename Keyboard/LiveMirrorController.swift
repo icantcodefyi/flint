@@ -3,6 +3,12 @@ import Foundation
 import UIKit
 
 extension UITextDocumentProxy {
+    // UIKit can return nil from this nonnull getter while the host detaches.
+    // Retrieve the public selector's object before Swift bridges it to UUID.
+    var flintDocumentIdentifier: UUID? {
+        perform(#selector(getter: UITextDocumentProxy.documentIdentifier))?.takeUnretainedValue() as? UUID
+    }
+
     var flintFieldKind: FlintFieldKind {
         switch returnKeyType {
         case .search, .google, .yahoo: return .search
@@ -35,7 +41,7 @@ final class LiveMirrorController {
 
     func beginSession(originalDraft: String, proxy: UITextDocumentProxy) {
         resetAll()
-        document = proxy.documentIdentifier
+        document = proxy.flintDocumentIdentifier
         field = proxy.flintFieldKind
         self.originalDraft = originalDraft
         committedText = originalDraft
@@ -62,7 +68,7 @@ final class LiveMirrorController {
     // context at its end. Never move the caret or chase truncated context.
     @discardableResult
     func verify(_ proxy: UITextDocumentProxy) -> Bool {
-        guard isActive, document == proxy.documentIdentifier,
+        guard isActive, let document, document == proxy.flintDocumentIdentifier,
               proxy.selectedText?.isEmpty != false,
               proxy.documentContextAfterInput?.isEmpty != false,
               (proxy.documentContextBeforeInput ?? "") == committedText,
@@ -122,13 +128,13 @@ final class LiveMirrorController {
     func commitFinalReply(_ reply: String, insertOnly: Bool, proxy: UITextDocumentProxy) -> Bool {
         pauseForCollapse()
         fullReply = field.insertionText(Self.normalizeReply(reply))
-        guard !fullReply.isEmpty, document == proxy.documentIdentifier else { return false }
+        guard !fullReply.isEmpty, let document, document == proxy.flintDocumentIdentifier else { return false }
         if insertOnly {
             guard !isActive, proxy.selectedText?.isEmpty != false else { return false }
             let before = proxy.documentContextBeforeInput ?? ""
             let after = proxy.documentContextAfterInput ?? ""
             proxy.insertText(fullReply)
-            return document == proxy.documentIdentifier &&
+            return document == proxy.flintDocumentIdentifier &&
                 (proxy.documentContextBeforeInput ?? "") == before + fullReply &&
                 (proxy.documentContextAfterInput ?? "") == after
         }
@@ -147,9 +153,12 @@ final class LiveMirrorController {
         isMutatingProxy = true
         defer { isMutatingProxy = false }
         for _ in 0..<diff.deleteCount {
-            proxy.deleteBackward()
-            committedText.removeLast()
-            guard verify(proxy) else { return false }
+            let valid = autoreleasepool {
+                proxy.deleteBackward()
+                committedText.removeLast()
+                return verify(proxy)
+            }
+            guard valid else { return false }
         }
         if !diff.insertTail.isEmpty {
             proxy.insertText(diff.insertTail)

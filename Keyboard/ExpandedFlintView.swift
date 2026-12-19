@@ -25,7 +25,7 @@ struct ExpandedFlintView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(model.isDark ? Color(uiColor: .secondarySystemGroupedBackground).opacity(0.25) : Color.clear)
-        .preferredColorScheme(model.isDark ? .dark : .light)
+        .environment(\.colorScheme, model.isDark ? .dark : .light)
     }
 
     private var topHeader: some View {

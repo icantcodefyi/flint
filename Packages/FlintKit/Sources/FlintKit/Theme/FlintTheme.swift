@@ -13,8 +13,8 @@ public enum FlintTheme {
     /// The single Flint accent: spark orange (#FF5A1F), sourced from Brand.spark.
     public static let accent = Brand.spark
 
-    /// High-contrast dark ink (#141311) for text and icons placed directly on bright `#FF5A1F` fills (~5.95:1 WCAG AA).
-    public static let onAccent = Brand.stone
+    /// White foreground for solid Flint orange. Use bold, body-sized labels on this fill.
+    public static let onAccent = Color.white
 
     /// Accessible text-link orange: darkened in light mode (#B8380B, #8F2804 in Increase Contrast)
     /// and lifted in dark mode (#FF7A47, #FF9466 in Increase Contrast) for ≥4.5:1 on surfaces and `accentSoft`.

@@ -46,10 +46,11 @@ struct Choices: View {
                         HStack(spacing: 4) {
                             if multiple && isSelected {
                                 Image(systemName: "checkmark")
-                                    .font(.caption2.weight(.bold))
+                                    .font(.body.weight(.bold))
                             }
                             SwiftUI.Text(option)
-                                .font(.system(.footnote, design: .default, weight: isSelected ? .semibold : .medium))
+                                .font(.body.weight(isSelected ? .bold : .medium))
+                                .dynamicTypeSize(.large...)
                                 .monospacedDigit()
                                 .lineLimit(1)
                         }
@@ -139,9 +140,10 @@ struct TimePicker: View {
                             }
                         } label: {
                             SwiftUI.Text(option)
-                                .font(.system(.footnote, design: .default, weight: .semibold).monospacedDigit())
+                                .font(.body.weight(.bold).monospacedDigit())
+                                .dynamicTypeSize(.large...)
                                 .lineLimit(1)
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, 10)
                                 .padding(.vertical, 6.5)
                                 .frame(minHeight: 34)
                                 .foregroundStyle(isSelected ? FlintTheme.onAccent : FlintTheme.labelPrimary)
@@ -446,8 +448,9 @@ struct Checklist: View {
                     } label: {
                         HStack(spacing: FlintTheme.Spacing.sm + 2) {
                             Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(isChecked ? FlintTheme.accent : FlintTheme.labelTertiary)
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(isChecked ? FlintTheme.onAccent : FlintTheme.labelTertiary, FlintTheme.accent)
 
                             SwiftUI.Text(item)
                                 .font(FlintTheme.Typography.body)

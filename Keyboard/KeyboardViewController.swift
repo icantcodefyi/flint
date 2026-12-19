@@ -20,7 +20,9 @@ private enum KeyboardMemory {
             }
         }
         let footprintMB: Double = kerr == KERN_SUCCESS ? Double(info.phys_footprint) / (1024.0 * 1024.0) : -1
-        keyboardLog.notice("[\(event, privacy: .public)] phys_footprint=\(footprintMB, format: .fixed(precision: 2))MB available=\(availableMB, format: .fixed(precision: 2))MB")
+        // The lifetime high-water mark also catches peaks between transition callbacks.
+        let peakMB = kerr == KERN_SUCCESS ? Double(info.ledger_phys_footprint_peak) / (1024 * 1024) : -1
+        keyboardLog.notice("[\(event, privacy: .public)] phys_footprint=\(footprintMB, format: .fixed(precision: 2))MiB peak=\(peakMB, format: .fixed(precision: 2))MiB available=\(availableMB, format: .fixed(precision: 2))MiB")
         #endif
     }
 }
@@ -33,12 +35,19 @@ private enum FullAccessHeartbeat {
     private static var lastWriteTime: TimeInterval = 0
 
     static func recordIfAvailable(hasFullAccess: Bool, force: Bool = false) {
-        guard hasFullAccess else { return }
-        let now = Date().timeIntervalSince1970
-        guard force || (now - lastWriteTime) >= 2.0 else { return }
-        lastWriteTime = now
-        let defaults = UserDefaults(suiteName: suiteName)
-        defaults?.set(now, forKey: key)
+        let now = Date()
+        guard force || (hasFullAccess && now.timeIntervalSince1970 - lastWriteTime >= 2) else { return }
+        // Without Full Access the shared container is read-only. Only a fresh
+        // timestamp confirms access. The notification alone never does.
+        if hasFullAccess, let defaults = UserDefaults(suiteName: suiteName) {
+            defaults.set(now, forKey: key)
+            lastWriteTime = now.timeIntervalSince1970
+        }
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName("dev.aniruddhdubge.flint.keyboard.heartbeat" as CFString),
+            nil, nil, true
+        )
     }
 }
 
@@ -51,14 +60,17 @@ final class KeyboardViewController: UIInputViewController {
     private let strikeSound = StrikeSoundPlayer()
     private let keysTransition = KeysToScreenTransition()
 
-    private let boardView = QWERTYBoardView()
+    private lazy var boardView = FlintBoardView { [weak self] in
+        guard let self, self.activeDocument != nil else { return nil }
+        return self.textDocumentProxy
+    }
     private var sparkBarHost: UIHostingController<SparkBarView>!
     private var expandedHost: UIHostingController<ExpandedFlintView>?
 
     // Height & layout constraints
     private var heightConstraint: NSLayoutConstraint!
     private var sparkBarHeightConstraint: NSLayoutConstraint!
-    private var boardTopToSparkConstraint: NSLayoutConstraint!
+    private var boardTopConstraint: NSLayoutConstraint!
     private var boardHeightConstraint: NSLayoutConstraint!
 
     // Haptics (fired only when hasFullAccess == true)
@@ -68,8 +80,6 @@ final class KeyboardViewController: UIInputViewController {
     private let successHaptic = UINotificationFeedbackGenerator()
 
     // Typing ergonomics state
-    private var lastSpaceTapTime: TimeInterval = 0
-    private var lastTypedCharacterWasNonSpace: Bool = false
     private var draftRefreshWorkItem: DispatchWorkItem?
 
     // Strike choreography, Undo, Follow-up & Observation state
@@ -115,8 +125,6 @@ final class KeyboardViewController: UIInputViewController {
 
         syncAppearanceAndCapabilities(forceHeartbeat: true)
         chromeModel.refreshRecents()
-        syncAutoCapitalization()
-        syncReturnKey()
         refreshDraftAndPasteboard(immediate: true)
         startObservingSession()
 
@@ -133,17 +141,21 @@ final class KeyboardViewController: UIInputViewController {
 
     @discardableResult
     private func syncDocument() -> Bool {
-        let current = textDocumentProxy.documentIdentifier
+        guard let current = textDocumentProxy.flintDocumentIdentifier else {
+            liveMirror.pauseForCollapse()
+            return false
+        }
         guard current != activeDocument else { return true }
         if activeDocument != nil { clearDocument() }
         activeDocument = current
+        boardView.prepareForField()
         return false
     }
 
     private func clearDocument() {
         activeDocument = nil
-        lastSpaceTapTime = 0
-        lastTypedCharacterWasNonSpace = false
+        boardView.disappear()
+        chromeModel.suggestions = []
         liveMirror.resetAll()
         wasSessionStreaming = false
         lastScreenCompletedAt = nil
@@ -174,17 +186,22 @@ final class KeyboardViewController: UIInputViewController {
         syncDocument()
         syncAppearanceAndCapabilities(forceHeartbeat: true)
         chromeModel.refreshRecents()
-        syncReturnKey()
-        syncAutoCapitalization()
         refreshDraftAndPasteboard(immediate: true)
         updateLayoutHeights(animated: false)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if activeDocument == nil { syncDocument() }
         boardView.showGlobeKey = needsInputModeSwitchKey
         FullAccessHeartbeat.recordIfAvailable(hasFullAccess: hasFullAccess, force: true)
         KeyboardMemory.logFootprint("viewDidAppear")
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        malloc_zone_pressure_relief(nil, 0)
+        KeyboardMemory.logFootprint("viewDidDisappear")
     }
 
     override func viewDidLayoutSubviews() {
@@ -204,22 +221,15 @@ final class KeyboardViewController: UIInputViewController {
         })
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        syncAppearanceAndCapabilities(forceHeartbeat: false)
-        updateLayoutHeights(animated: false)
-    }
-
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        guard activeDocument != nil else { return }
-        syncDocument()
+        guard activeDocument != nil, !liveMirror.isMutatingProxy, syncDocument() else { return }
         syncAppearanceAndCapabilities(forceHeartbeat: false)
-        syncReturnKey()
-        syncAutoCapitalization()
-
-        // Ignore proxy notifications caused by our own live-mirror mutations.
-        if liveMirror.isMutatingProxy { return }
+        if !chromeModel.isExpanded {
+            if boardView.engine.didSwitchField { boardView.prepareForField() }
+            boardView.engine.textDidChange()
+            boardView.refreshReturnKey()
+        }
         if chromeModel.isExpanded || chromeModel.showUndoChip {
             liveMirror.verify(textDocumentProxy)
         }
@@ -272,6 +282,7 @@ final class KeyboardViewController: UIInputViewController {
     private func setupSparkBar() {
         let sparkView = SparkBarView(
             model: chromeModel,
+            onPickWord: { [weak self] word in self?.boardView.accept(word) },
             onTapCopiedChip: { [weak self] in self?.handleTapCopiedChip() },
             onClearCopied: { [weak self] in self?.handleClearCopiedChip() },
             onTapSpark: { [weak self] in self?.handleTapSpark() },
@@ -328,7 +339,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func setupBoardView() {
-        boardView.delegate = self
+        boardView.bindGlobe(to: self)
+        boardView.onEdit = { [weak self] in
+            guard let self else { return }
+            self.dismissUndoChip()
+            self.chromeModel.showingRecentsStrip = false
+            self.refreshDraftAndPasteboard(immediate: false)
+        }
+        boardView.onSuggestions = { [weak self] words in
+            guard let self, self.chromeModel.suggestions != words else { return }
+            self.chromeModel.suggestions = words
+        }
         boardView.translatesAutoresizingMaskIntoConstraints = false
         rootContainer.addSubview(boardView)
     }
@@ -339,7 +360,7 @@ final class KeyboardViewController: UIInputViewController {
 
         sparkBarHeightConstraint = sparkBarHost.view.heightAnchor.constraint(equalToConstant: sparkBarHeight())
         boardHeightConstraint = boardView.heightAnchor.constraint(equalToConstant: collapsedBoardHeight)
-        boardTopToSparkConstraint = boardView.topAnchor.constraint(equalTo: sparkBarHost.view.bottomAnchor)
+        boardTopConstraint = boardView.topAnchor.constraint(equalTo: rootContainer.topAnchor)
 
         NSLayoutConstraint.activate([
             rootContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -355,7 +376,7 @@ final class KeyboardViewController: UIInputViewController {
 
             boardView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             boardView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
-            boardTopToSparkConstraint,
+            boardTopConstraint,
             boardHeightConstraint,
         ])
 
@@ -374,7 +395,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     // Keep the fading keys at their normal size during canvas expansion.
-    private var collapsedBoardHeight: CGFloat { (isLandscape ? 194 : 260) - sparkBarHeight() }
+    private var collapsedBoardHeight: CGFloat { isLandscape ? 194 : 260 }
 
     private func targetKeyboardHeight() -> CGFloat {
         if chromeModel.isExpanded {
@@ -447,6 +468,9 @@ final class KeyboardViewController: UIInputViewController {
         // Mirror live reply into host field whenever the screen is expanded and settled (.done).
         // Never mutate the host draft while streaming/thinking or on failure so "Your draft is untouched" holds true.
         if chromeModel.isExpanded, phase == .done {
+            // Reclaim transient parser and layout allocations before editing the proxy.
+            malloc_zone_pressure_relief(nil, 0)
+            KeyboardMemory.logFootprint("replyChanged")
             liveMirror.scheduleMirror(replyText: replyText) { [weak self] in
                 self?.currentProxy()
             }
@@ -463,20 +487,18 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Appearance, Capabilities & Draft Sync
 
     private func syncAppearanceAndCapabilities(forceHeartbeat: Bool) {
-        let appearance = textDocumentProxy.keyboardAppearance ?? .default
-        let traitDark = (view.traitCollection.userInterfaceStyle == .dark)
-            || (traitCollection.userInterfaceStyle == .dark)
+        // The proxy can retain the appearance from when the field gained focus.
+        // Match the live keyboard backdrop, including a mid-session style change.
+        let style = view.window?.traitCollection.userInterfaceStyle ?? .unspecified
         let dark: Bool
-        switch appearance {
-        case .dark:
-            dark = true
-        case .light:
-            dark = traitDark
-        default:
-            dark = traitDark
+        if style == .unspecified {
+            dark = textDocumentProxy.keyboardAppearance == .dark || view.traitCollection.userInterfaceStyle == .dark
+        } else {
+            dark = style == .dark
         }
 
-        boardView.palette = KeyboardPalette(isDark: dark)
+        boardView.fullAccess = hasFullAccess
+        boardView.palette = FullKeyboardPalette(isDark: dark)
         if view.window != nil {
             boardView.showGlobeKey = needsInputModeSwitchKey
         }
@@ -525,64 +547,6 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func syncReturnKey() {
-        let rkt = textDocumentProxy.returnKeyType ?? .default
-        let hasText = !(textDocumentProxy.documentContextBeforeInput ?? "").isEmpty
-            || !(textDocumentProxy.documentContextAfterInput ?? "").isEmpty
-
-        let (title, isBlueAction): (String, Bool) = {
-            switch rkt {
-            case .go: return ("Go", true)
-            case .google: return ("Search", true)
-            case .join: return ("Join", true)
-            case .next: return ("next", false)
-            case .route: return ("Route", true)
-            case .search: return ("search", true)
-            case .send: return ("Send", true)
-            case .yahoo: return ("Search", true)
-            case .done: return ("done", true)
-            case .emergencyCall: return ("Emergency", false)
-            case .continue: return ("continue", false)
-            default: return ("return", false)
-            }
-        }()
-
-        boardView.returnTitle = title
-        boardView.returnStyle = (isBlueAction && hasText) ? .blueAction : .standard
-    }
-
-    private func syncAutoCapitalization() {
-        guard boardView.shiftState != .capsLock else { return }
-
-        let capType = textDocumentProxy.autocapitalizationType ?? .sentences
-        let before = textDocumentProxy.documentContextBeforeInput ?? ""
-
-        let shouldCap: Bool
-        switch capType {
-        case .none:
-            shouldCap = false
-        case .allCharacters:
-            shouldCap = true
-        case .words:
-            shouldCap = before.isEmpty || before.last?.isWhitespace == true || before.last?.isNewline == true
-        case .sentences:
-            shouldCap = shouldCapitalizeSentence(before: before)
-        @unknown default:
-            shouldCap = shouldCapitalizeSentence(before: before)
-        }
-
-        boardView.shiftState = shouldCap ? .shifted : .off
-    }
-
-    private func shouldCapitalizeSentence(before: String) -> Bool {
-        if before.isEmpty { return true }
-        if before.last?.isNewline == true { return true }
-        guard before.last == " " else { return false }
-        let trimmed = before.dropLast(while: { $0 == " " })
-        guard let prev = trimmed.last else { return true }
-        return prev == "." || prev == "!" || prev == "?"
-    }
-
     // MARK: - Spark Bar Actions
 
     private func handleDismissPrivacyLine() {
@@ -624,8 +588,8 @@ final class KeyboardViewController: UIInputViewController {
         if liveMirror.restoreOriginalDraft(proxy: textDocumentProxy), hasFullAccess { keyHaptic.impactOccurred() }
         lastPausedMirroredReply = nil
         refreshDraftAndPasteboard(immediate: true)
-        syncAutoCapitalization()
-        syncReturnKey()
+        boardView.engine.textDidChange()
+        boardView.refreshReturnKey()
     }
 
     private func handleTapStarter(_ starter: KeyboardStarter) {
@@ -680,11 +644,14 @@ final class KeyboardViewController: UIInputViewController {
         guard hasFullAccess else { return }
         guard !chromeModel.isStriking else { return }
 
+        // Return the swipe decoder's transient candidate buffers before the first
+        // canvas allocation. Keep only the mapped model and key geometry live.
+        boardView.pauseTyping()
+        malloc_zone_pressure_relief(nil, 0)
+        KeyboardMemory.logFootprint("beforeStrike")
         // Moment 1 t = 0.00: one rigid haptic, one short strike sound (spark tap only).
         rigidHaptic.impactOccurred(intensity: 0.9)
         strikeSound.play(hasFullAccess: hasFullAccess)
-
-        boardView.cancelActiveTouch()
         chromeModel.markPrivacyLineSeen()
         chromeModel.showingRecentsStrip = false
         dismissUndoChip()
@@ -1038,8 +1005,8 @@ final class KeyboardViewController: UIInputViewController {
         lastScreenCompletedAt = Date()
         collapseToKeys(cancelSession: false, showUndo: shouldShowUndo)
         refreshDraftAndPasteboard(immediate: true)
-        syncAutoCapitalization()
-        syncReturnKey()
+        boardView.engine.textDidChange()
+        boardView.refreshReturnKey()
     }
 
     private func scheduleHostSendAutoShrink() {
@@ -1063,6 +1030,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func collapseToKeys(cancelSession: Bool, showUndo: Bool, animated: Bool = true) {
         let wasExpanded = chromeModel.isExpanded
+        if wasExpanded { KeyboardMemory.logFootprint("willCollapse") }
         cancelStrikeTasks()
         hostSendCheckTask?.cancel()
         boardView.cancelActiveTouch()
@@ -1076,7 +1044,7 @@ final class KeyboardViewController: UIInputViewController {
         chromeModel.strikeDraftProgress = 0
         chromeModel.canvasStrikeProgress = nil
         chromeModel.isExpanded = false
-        chromeModel.refreshRecents()
+        if activeDocument != nil { chromeModel.refreshRecents() }
 
         if showUndo {
             presentUndoChip()
@@ -1084,9 +1052,11 @@ final class KeyboardViewController: UIInputViewController {
             dismissUndoChip()
         }
 
-        syncReturnKey()
-        syncAutoCapitalization()
-        refreshDraftAndPasteboard(immediate: true)
+        if activeDocument != nil {
+            boardView.engine.textDidChange()
+            boardView.refreshReturnKey()
+            refreshDraftAndPasteboard(immediate: true)
+        }
 
         let finishCollapseCleanup: () -> Void = { [weak self] in
             guard let self, !self.chromeModel.isExpanded else { return }
@@ -1163,147 +1133,5 @@ final class KeyboardViewController: UIInputViewController {
         if chromeModel.showUndoChip {
             chromeModel.showUndoChip = false
         }
-    }
-}
-
-// MARK: - QWERTYBoardDelegate
-
-extension KeyboardViewController: QWERTYBoardDelegate {
-    func boardPlayClickAndHaptic(heavy: Bool) {
-        UIDevice.current.playInputClick()
-        if hasFullAccess {
-            keyHaptic.impactOccurred(intensity: heavy ? 0.85 : 0.55)
-        }
-    }
-
-    func boardHandleGlobeEvent(_ sender: UIView, event: UIEvent) {
-        handleInputModeList(from: sender, with: event)
-    }
-
-    func boardDidToggleShift(to newState: ShiftState) {}
-
-    func boardDidChangeLayer(to layer: KeyboardLayer) {
-        if layer == .letters {
-            syncAutoCapitalization()
-        }
-    }
-
-    func boardDidInsertCharacter(_ text: String) {
-        lastTypedCharacterWasNonSpace = true
-        dismissUndoChip()
-        if chromeModel.showingRecentsStrip {
-            chromeModel.showingRecentsStrip = false
-        }
-
-        textDocumentProxy.insertText(text)
-        if boardView.shiftState == .shifted {
-            boardView.shiftState = .off
-        }
-        syncReturnKey()
-        refreshDraftAndPasteboard(immediate: false)
-    }
-
-    func boardDidTapSpace() {
-        let now = CACurrentMediaTime()
-        let isDoubleSpace = (now - lastSpaceTapTime) < 0.42 && lastTypedCharacterWasNonSpace
-        dismissUndoChip()
-
-        if isDoubleSpace, let before = textDocumentProxy.documentContextBeforeInput, before.hasSuffix(" ") {
-            let trimmed = before.dropLast()
-            if let prev = trimmed.last, prev.isLetter || prev.isNumber {
-                textDocumentProxy.deleteBackward()
-                textDocumentProxy.insertText(". ")
-                lastSpaceTapTime = 0
-                lastTypedCharacterWasNonSpace = false
-                if boardView.layerMode != .letters { boardView.layerMode = .letters }
-                syncAutoCapitalization()
-                refreshDraftAndPasteboard(immediate: false)
-                return
-            }
-        }
-
-        textDocumentProxy.insertText(" ")
-        lastSpaceTapTime = now
-        if boardView.layerMode != .letters {
-            boardView.layerMode = .letters
-        }
-        syncAutoCapitalization()
-        syncReturnKey()
-        refreshDraftAndPasteboard(immediate: false)
-    }
-
-    func boardDidTapReturn() {
-        lastTypedCharacterWasNonSpace = false
-        dismissUndoChip()
-        textDocumentProxy.insertText("\n")
-        if boardView.layerMode != .letters {
-            boardView.layerMode = .letters
-        }
-        syncAutoCapitalization()
-        syncReturnKey()
-        refreshDraftAndPasteboard(immediate: false)
-    }
-
-    func boardDidDeleteBackward(word: Bool) {
-        lastTypedCharacterWasNonSpace = false
-        dismissUndoChip()
-
-        if word, let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty {
-            let count = wordDeleteLength(in: before)
-            for _ in 0..<count {
-                textDocumentProxy.deleteBackward()
-            }
-        } else {
-            textDocumentProxy.deleteBackward()
-        }
-
-        syncAutoCapitalization()
-        syncReturnKey()
-        refreshDraftAndPasteboard(immediate: false)
-    }
-
-    private func wordDeleteLength(in text: String) -> Int {
-        var idx = text.endIndex
-        var count = 0
-        while idx > text.startIndex {
-            let prev = text.index(before: idx)
-            if text[prev].isWhitespace {
-                idx = prev
-                count += 1
-            } else {
-                break
-            }
-        }
-        while idx > text.startIndex {
-            let prev = text.index(before: idx)
-            if !text[prev].isWhitespace {
-                idx = prev
-                count += 1
-            } else {
-                break
-            }
-        }
-        return max(1, count)
-    }
-}
-
-private extension Substring {
-    func dropLast(while predicate: (Character) -> Bool) -> Substring {
-        var end = endIndex
-        while end > startIndex {
-            let prev = index(before: end)
-            if predicate(self[prev]) {
-                end = prev
-            } else {
-                break
-            }
-        }
-        return self[startIndex..<end]
-    }
-}
-
-private extension String {
-    func dropLast(while predicate: (Character) -> Bool) -> Substring {
-        self[...].dropLast(while: predicate)
     }
 }

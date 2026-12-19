@@ -97,19 +97,14 @@ public struct FlintCanvas: View {
             session: session,
             onSend: onSend,
             openURL: openURL,
-            onNudge: { option in
-                beginNudgeRefinement(option)
+            // The holder retains these callbacks. Capture individual bindings,
+            // never the canvas (which also owns the holder).
+            onNudge: beginNudgeRefinement,
+            onSplitValidityChange: { [invalid = $isSplitInvalid] valid in
+                if invalid.wrappedValue == valid { invalid.wrappedValue = !valid }
             },
-            onSplitValidityChange: { valid in
-                let invalid = !valid
-                if isSplitInvalid != invalid {
-                    isSplitInvalid = invalid
-                }
-            },
-            onScreenMounted: {
-                if !hasMountedScreen {
-                    hasMountedScreen = true
-                }
+            onScreenMounted: { [mounted = $hasMountedScreen] in
+                if !mounted.wrappedValue { mounted.wrappedValue = true }
             }
         )
 
@@ -261,16 +256,16 @@ public struct FlintCanvas: View {
         }
     }
 
-    private func beginNudgeRefinement(_ message: String) {
-        let current = session.program.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !current.isEmpty {
-            dimmedPreviousProgram = session.program
-            preservedStateJSON = session.state.json
-        } else if !lastCompletedProgram.isEmpty {
-            dimmedPreviousProgram = lastCompletedProgram
-            preservedStateJSON = session.state.json
+    private var beginNudgeRefinement: (String) -> Void {
+        { [session, lastCompletedProgram, previous = $dimmedPreviousProgram, saved = $preservedStateJSON] message in
+            let current = session.program.trimmingCharacters(in: .whitespacesAndNewlines)
+            let program = current.isEmpty ? lastCompletedProgram : session.program
+            if !program.isEmpty {
+                previous.wrappedValue = program
+                saved.wrappedValue = session.state.json
+            }
+            session.followUp(message)
         }
-        session.followUp(message)
     }
 
     private func handlePhaseChange(
@@ -701,7 +696,7 @@ enum FlintSkeletonSlots {
             .padding(.top, 6)
             .padding(.bottom, 8)
         }
-        .background(.regularMaterial)
+        .background(FlintTheme.canvasBackground)
         .allowsHitTesting(false)
     }
 }
@@ -800,7 +795,8 @@ struct FlintFailureView: View {
                     onRetry()
                 } label: {
                     SwiftUI.Text("Retry")
-                        .font(FlintTheme.Typography.bodyMedium.weight(.semibold))
+                        .font(.body.weight(.bold))
+                        .dynamicTypeSize(.large...)
                         .foregroundStyle(FlintTheme.onAccent)
                         .padding(.horizontal, 20)
                         .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)

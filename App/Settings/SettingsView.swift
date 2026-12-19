@@ -36,6 +36,23 @@ struct SettingsView: View {
             generationSection
             apiKeysSection
             componentsSection
+            Section("About") {
+                NavigationLink("Acknowledgements") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Hex (anomalyco/hex, MIT)").font(.headline)
+                            if let url = Bundle.main.url(forResource: "Acknowledgements", withExtension: "txt"),
+                               let notices = try? String(contentsOf: url, encoding: .utf8) {
+                                Text(verbatim: notices)
+                            } else {
+                                Text(verbatim: "Copyright (c) 2026 Christopher Langton")
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle("Acknowledgements")
+                }
+            }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
@@ -83,15 +100,15 @@ struct SettingsView: View {
 
     private var howYouTextSection: some View {
         Section {
-            TextField("e.g. sat 8:30 works, in?", text: $sample1)
+            TextField("e.g. sat 8:30 works?", text: $sample1)
                 .textInputAutocapitalization(.never)
                 .onChange(of: sample1) { _, _ in persistSamples() }
 
-            TextField("e.g. running 10 late, traffic on 100ft rd", text: $sample2)
+            TextField("e.g. running 10 late", text: $sample2)
                 .textInputAutocapitalization(.never)
                 .onChange(of: sample2) { _, _ in persistSamples() }
 
-            TextField("e.g. split looks good, send gpay", text: $sample3)
+            TextField("e.g. split looks good", text: $sample3)
                 .textInputAutocapitalization(.never)
                 .onChange(of: sample3) { _, _ in persistSamples() }
         } header: {

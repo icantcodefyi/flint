@@ -105,6 +105,7 @@ private struct StrikeableDraftView: View {
 
 struct SparkBarView: View {
     @Bindable var model: KeyboardChromeModel
+    let onPickWord: (KeyboardSuggestion) -> Void
     let onTapCopiedChip: () -> Void
     let onClearCopied: () -> Void
     let onTapSpark: () -> Void
@@ -143,7 +144,7 @@ struct SparkBarView: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .preferredColorScheme(model.isDark ? .dark : .light)
+        .environment(\.colorScheme, model.isDark ? .dark : .light)
     }
 
     @ViewBuilder
@@ -151,7 +152,7 @@ struct SparkBarView: View {
         if model.isExpanded && !model.isStriking {
             // Release the hidden chip scroll views and draft masks after the strike.
             Color.clear
-        } else if !model.hasFullAccess {
+        } else if !model.hasFullAccess && !hasInput && !model.suggestions.contains(where: { $0.willAutoReplace }) {
             fullAccessBanner
         } else if model.showingRecentsStrip && !model.recentCards.isEmpty {
             recentsStrip
@@ -159,6 +160,18 @@ struct SparkBarView: View {
             undoRow
         } else if !hasInput && model.showFirstRunPrivacyLine {
             firstRunPrivacyRow
+        } else if !model.isStriking && model.quotedText == nil && !model.suggestions.isEmpty &&
+                    (hasInput || model.suggestions.contains { $0.kind == .swiped || $0.willAutoReplace }) {
+            HStack(spacing: 0) {
+                if model.hasFullAccess && model.pasteboardHasStrings {
+                    Button(action: onTapCopiedChip) {
+                        Image(systemName: "doc.on.clipboard").frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(SparkChipPressStyle())
+                    .accessibilityLabel("Attach copied message")
+                }
+                WordStrip(words: model.suggestions, isDark: model.isDark, pick: onPickWord)
+            }
         } else if hasInput || model.pasteboardHasStrings {
             draftAndCopiedRow
         } else {
@@ -191,7 +204,7 @@ struct SparkBarView: View {
                 .foregroundStyle(FlintTheme.labelSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(SparkChipPressStyle())
@@ -221,7 +234,7 @@ struct SparkBarView: View {
                     Capsule(style: .continuous)
                         .strokeBorder(FlintTheme.accentStroke, lineWidth: 0.85)
                 )
-                .frame(minHeight: 36)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(SparkChipPressStyle())
@@ -278,7 +291,7 @@ struct SparkBarView: View {
             .background(Capsule(style: .continuous).fill(chipFill))
             .overlay(Capsule(style: .continuous).strokeBorder(chipBorder, lineWidth: 0.5))
             .fixedSize(horizontal: true, vertical: false)
-            .frame(minHeight: 36)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(SparkChipPressStyle())
@@ -343,35 +356,15 @@ struct SparkBarView: View {
     }
 
     private func starterStrip(compact: Bool) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(KeyboardStarter.allCases) { starter in
-                    starterChip(starter, compact: compact)
-                }
-                if !model.recentCards.isEmpty { clockChip }
+        HStack(spacing: 0) {
+            WordStrip(words: KeyboardStarter.allCases.map {
+                KeyboardSuggestion(displayText: $0.label, replacement: $0.rawValue, kind: .secondary)
+            }, isDark: model.isDark) { word in
+                if let starter = KeyboardStarter(rawValue: word.replacement) { onTapStarter(starter) }
             }
+            .frame(minWidth: compact ? 175 : 200, maxWidth: .infinity, minHeight: 44)
+            if !model.recentCards.isEmpty { clockChip }
         }
-    }
-
-    private func starterChip(_ starter: KeyboardStarter, compact: Bool) -> some View {
-        Button {
-            onTapStarter(starter)
-        } label: {
-            Text(starter.label)
-                .font(.system(size: compact ? 12 : 13, weight: .medium))
-                .foregroundStyle(FlintTheme.labelPrimary)
-                .lineLimit(1)
-                .padding(.horizontal, compact ? 8 : 11)
-                .padding(.vertical, 5)
-                .background(Capsule(style: .continuous).fill(chipFill))
-                .overlay(Capsule(style: .continuous).strokeBorder(chipBorder, lineWidth: 0.5))
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 36)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(SparkChipPressStyle())
-        .fixedSize(horizontal: true, vertical: false)
-        .accessibilityLabel("\(starter.label) quick starter")
     }
 
     private var clockChip: some View {
@@ -426,7 +419,7 @@ struct SparkBarView: View {
                             .padding(.vertical, 5)
                             .background(Capsule(style: .continuous).fill(chipFill))
                             .overlay(Capsule(style: .continuous).strokeBorder(chipBorder, lineWidth: 0.5))
-                            .frame(minHeight: 36)
+                            .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(SparkChipPressStyle())
@@ -434,6 +427,7 @@ struct SparkBarView: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .withoutKeyboardScrollEffects()
         }
     }
 
@@ -441,7 +435,7 @@ struct SparkBarView: View {
 
     private var sparkButton: some View {
         let enabled = model.hasFullAccess
-        let showWordmark = hasInput || !enabled
+        let showWordmark = !enabled && !hasInput
 
         return Button {
             if enabled {
@@ -455,14 +449,14 @@ struct SparkBarView: View {
         } label: {
             HStack(spacing: 5) {
                 KeyboardSparkIcon(
-                    height: 12.5,
+                    height: 17,
                     color: enabled ? Brand.onSpark : FlintTheme.labelSecondary
                 )
 
                 if showWordmark {
                     Text("Flint")
-                        .font(.system(size: 13, weight: .semibold))
-                        .tracking(13 * Brand.wordmarkTrackingRatio)
+                        .font(.system(size: 17, weight: .bold))
+                        .tracking(17 * Brand.wordmarkTrackingRatio)
                         .foregroundStyle(enabled ? Brand.onSpark : FlintTheme.labelSecondary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -479,11 +473,40 @@ struct SparkBarView: View {
                     )
             )
             .fixedSize(horizontal: true, vertical: false)
-            .frame(minHeight: 44, alignment: .center)
+            .frame(minWidth: 44, minHeight: 44, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(SparkStrikeButtonStyle())
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityLabel(enabled ? "Open Flint" : "Flint requires Full Access")
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func withoutKeyboardScrollEffects() -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectHidden()
+        } else {
+            self
+        }
+    }
+}
+
+private struct WordStrip: UIViewRepresentable {
+    let words: [KeyboardSuggestion]
+    let isDark: Bool
+    let pick: (KeyboardSuggestion) -> Void
+
+    func makeUIView(context: Context) -> KeyboardStripView { KeyboardStripView() }
+    func updateUIView(_ view: KeyboardStripView, context: Context) {
+        view.palette = FullKeyboardPalette(isDark: isDark)
+        view.onSelectSuggestion = pick
+        view.appleBar = true
+        view.pillInset = 3
+        view.chipHeight = 38
+        view.dividerBesideHex = true
+        view.update(words)
+        view.appearing = false
     }
 }

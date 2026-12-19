@@ -1,0 +1,60 @@
+MIT License
+
+Copyright (c) 2026 Christopher Langton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Google Books Ngram data
+
+English word and word-pair frequencies and capitalization shares come from Google Books Ngram Viewer, version 3 (2020-02-17), by Google and the Google Books Ngram contributors (https://storage.googleapis.com/books/ngrams/books/datasetsv3.html), licensed under Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/). Hex lowercases and sums counts for 1980–2019, filters spellings, selects informative pairs, quantizes probabilities and stores capitalization shares.
+
+SCOWL
+
+English words are checked against SCOWL (Spell Checker Oriented Word Lists) and VarCon by Kevin Atkinson, sizes up to 70 (wordlist.aspell.net).
+
+Copyright 2000-2018 by Kevin Atkinson
+
+Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this array for any purpose. It is provided "as is" without express or implied warranty.
+
+SCOWL's inflections come from WordNet 1.6, Copyright 1997 by Princeton University. All rights reserved. THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS. The name of Princeton University or Princeton may not be used in advertising or publicity pertaining to distribution of the software and/or database.
+
+Its other sources (12Dicts, Moby Words II, and Brian Kelk's UK English Wordlist) are in the public domain.
+
+Leipzig Corpora Collection
+
+English words newer than the books and their spellings ("ChatGPT", "TikTok") come from the Leipzig Corpora Collection's English news downloads for 2023, 2024 and 2025, Leipzig University and the Saxon Academy of Sciences and Humanities in Leipzig (D. Goldhahn, T. Eckart and U. Quasthoff, LREC 2012; wortschatz-leipzig.de/en/download), licensed under Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0). Hex keeps only word counts, how many sites use each word and its spellings.
+
+English key calibration
+
+English key calibration (en.hxkg) is fitted from the training splits of futo-org/swipe.futo.org (https://huggingface.co/datasets/futo-org/swipe.futo.org) and Leiva et al., How-We-Swipe Shape-writing Dataset (MobileHCI 2021; https://osf.io/sj67f/). Hex converts touch coordinates, fits per-key Gaussian distributions and quantizes them into HXKG v1; no individual traces are bundled.
+
+MIT License
+
+Copyright (c) 2025 FUTO
+Copyright (c) 2021 L. A. Leiva, S. Kim, W. Cui, X. Bi, A. Oulasvirta
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Suggestion filter
+
+The keyboard's suggestion filter uses the List of Dirty, Naughty, Obscene, and Otherwise Bad Words (LDNOOBW), © 2012–2020 Shutterstock, Inc., and contributors: its English, Spanish, German, Norwegian, French, Italian and Portuguese lists, revision 5faf2ba (github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words), licensed under Creative Commons Attribution 4.0 International (creativecommons.org/licenses/by/4.0). Hex lowercased and classified the entries, omitted ordinary, medical and search-only terms, and added common slurs, inflections and spelling variants. Flint uses only the English and shared entries.
