@@ -49,6 +49,7 @@ final class KeyboardViewController: UIInputViewController {
     private let chromeModel = KeyboardChromeModel()
     private let liveMirror = LiveMirrorController()
     private let strikeSound = StrikeSoundPlayer()
+    private let keysTransition = KeysToScreenTransition()
 
     private let boardView = QWERTYBoardView()
     private var sparkBarHost: UIHostingController<SparkBarView>!
@@ -150,7 +151,7 @@ final class KeyboardViewController: UIInputViewController {
         lastSubmittedRequest = nil
         chromeModel.quotedText = nil
         chromeModel.showingRecentsStrip = false
-        collapseToKeys(cancelSession: true, showUndo: false)
+        collapseToKeys(cancelSession: true, showUndo: false, animated: false)
         draftRefreshWorkItem?.cancel()
         chromeModel.draftPreview = ""
     }
@@ -188,7 +189,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !chromeModel.isStriking else { return }
+        guard !chromeModel.isStriking, !keysTransition.isAnimating else { return }
         let desiredHeight = targetKeyboardHeight()
         if abs(heightConstraint.constant - desiredHeight) > 0.5 {
             heightConstraint.constant = desiredHeight
@@ -696,9 +697,10 @@ final class KeyboardViewController: UIInputViewController {
 
         // Shared Decision 1 / §2.6: If there is a paused screen < 2 minutes old and the user
         // went back to keys and typed a refinement in the host field, treat this spark as a followUp.
+        let field = textDocumentProxy.flintFieldKind
         let screenAge = lastScreenCompletedAt.map { Date().timeIntervalSince($0) }
         let hasRecentActiveScreen = !chromeModel.session.program.isEmpty
-            && chromeModel.session.context != nil
+            && chromeModel.session.context?.field == field
             && (screenAge ?? .infinity) < 120.0
 
         if hasRecentActiveScreen && chromeModel.quotedText == nil {
@@ -726,7 +728,8 @@ final class KeyboardViewController: UIInputViewController {
             draft: fullDraft,
             quoted: chromeModel.quotedText,
             hostApp: nil,
-            place: place.isEmpty ? nil : place
+            place: place.isEmpty ? nil : place,
+            field: field
         )
         let request = trimmedDraft.isEmpty ? "reply to this" : trimmedDraft
 
@@ -786,6 +789,72 @@ final class KeyboardViewController: UIInputViewController {
             withAnimation(.easeInOut(duration: 0.25)) {
                 chromeModel.strikeDraftProgress = 1.0
             }
+        }
+
+        if KeysToScreenTransition.shouldAnimate {
+            let glyphDelayNs: UInt64 = hasDraftToUnderline ? 40_000_000 : 0
+            let morphDelayNs: UInt64 = hasDraftToUnderline ? 160_000_000 : 50_000_000
+
+            let glyphTask = Task { [weak self] in
+                if glyphDelayNs > 0 { try? await Task.sleep(nanoseconds: glyphDelayNs) }
+                guard !Task.isCancelled, let self, self.chromeModel.isStriking else { return }
+                UIView.animate(withDuration: 0.11, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                    self.boardView.setGlyphsAlpha(0)
+                }
+            }
+            strikeTasks.append(glyphTask)
+
+            if hasDraftToUnderline {
+                let sparkFadeTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    guard !Task.isCancelled, let self, self.chromeModel.isStriking else { return }
+                    UIView.animate(withDuration: 0.06, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                        self.sparkBarHost.view.alpha = 0
+                    }
+                }
+                strikeTasks.append(sparkFadeTask)
+            }
+
+            let morphTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: morphDelayNs)
+                guard !Task.isCancelled, let self, self.chromeModel.isStriking else { return }
+                let collapsedH = self.isLandscape ? CGFloat(194) : CGFloat(260)
+                let expandedH = self.isLandscape ? CGFloat(276) : CGFloat(430)
+                self.chromeModel.isExpanded = true
+
+                self.keysTransition.animateExpand(.init(
+                    container: self.rootContainer,
+                    boardView: self.boardView,
+                    sparkBarView: self.sparkBarHost.view,
+                    expandedView: expanded.view,
+                    isDark: self.chromeModel.isDark,
+                    isCompact: self.isLandscape,
+                    collapsedHeight: collapsedH,
+                    expandedHeight: expandedH,
+                    sparkBarHeight: self.sparkBarHeight(),
+                    growHeightImmediate: { [weak self] in
+                        self?.updateLayoutHeights(animated: false)
+                    },
+                    beginCanvasHairline: { [weak self] duration in
+                        withAnimation(.easeOut(duration: duration)) {
+                            self?.chromeModel.canvasStrikeProgress = 1.0
+                        }
+                    },
+                    onComplete: { [weak self] in
+                        guard let self else { return }
+                        self.chromeModel.isStriking = false
+                        self.chromeModel.strikeDraftProgress = 0
+                        self.chromeModel.canvasStrikeProgress = nil
+                        guard self.chromeModel.isExpanded else { return }
+                        self.sparkBarHost.view.isHidden = true
+                        self.boardView.isHidden = true
+                        self.boardView.setGlyphsAlpha(1.0)
+                        KeyboardMemory.logFootprint("morphExpanded")
+                    }
+                ))
+            }
+            strikeTasks.append(morphTask)
+            return
         }
 
         // 0.10 to 0.30s: Key glyphs fade out. Keycaps stay visible for a beat.
@@ -856,6 +925,42 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
 
+        if KeysToScreenTransition.shouldAnimate {
+            let collapsedH = isLandscape ? CGFloat(194) : CGFloat(260)
+            let expandedH = isLandscape ? CGFloat(276) : CGFloat(430)
+            UIView.animate(withDuration: 0.07, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.boardView.setGlyphsAlpha(0)
+            }
+            let instantMorphTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 45_000_000)
+                guard !Task.isCancelled, let self, self.chromeModel.isExpanded else { return }
+                self.keysTransition.animateExpand(.init(
+                    container: self.rootContainer,
+                    boardView: self.boardView,
+                    sparkBarView: self.sparkBarHost.view,
+                    expandedView: expanded.view,
+                    isDark: self.chromeModel.isDark,
+                    isCompact: self.isLandscape,
+                    collapsedHeight: collapsedH,
+                    expandedHeight: expandedH,
+                    sparkBarHeight: self.sparkBarHeight(),
+                    growHeightImmediate: { [weak self] in
+                        self?.updateLayoutHeights(animated: false)
+                    },
+                    beginCanvasHairline: { _ in },
+                    onComplete: { [weak self] in
+                        guard let self, self.chromeModel.isExpanded else { return }
+                        self.sparkBarHost.view.isHidden = true
+                        self.boardView.isHidden = true
+                        self.boardView.setGlyphsAlpha(1.0)
+                        KeyboardMemory.logFootprint("morphInstantExpanded")
+                    }
+                ))
+            }
+            strikeTasks.append(instantMorphTask)
+            return
+        }
+
         expanded.view.isHidden = false
         expanded.view.alpha = 0
 
@@ -876,6 +981,7 @@ final class KeyboardViewController: UIInputViewController {
     private func cancelStrikeTasks() {
         strikeTasks.forEach { $0.cancel() }
         strikeTasks.removeAll()
+        keysTransition.cancel()
     }
 
     // MARK: - Collapse, Done/Insert, Cancel & Host-Send Auto-Shrink
@@ -955,7 +1061,8 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func collapseToKeys(cancelSession: Bool, showUndo: Bool) {
+    private func collapseToKeys(cancelSession: Bool, showUndo: Bool, animated: Bool = true) {
+        let wasExpanded = chromeModel.isExpanded
         cancelStrikeTasks()
         hostSendCheckTask?.cancel()
         boardView.cancelActiveTouch()
@@ -981,20 +1088,8 @@ final class KeyboardViewController: UIInputViewController {
         syncAutoCapitalization()
         refreshDraftAndPasteboard(immediate: true)
 
-        sparkBarHost.view.isHidden = false
-        boardView.isHidden = false
-        boardView.setGlyphsAlpha(1.0)
-        sparkBarHost.view.alpha = 0
-        boardView.alpha = 0
-
-        updateLayoutHeights(animated: true, springDuration: 0.30)
-
-        UIView.animate(withDuration: 0.20, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-            self.expandedHost?.view.alpha = 0
-            self.sparkBarHost.view.alpha = 1
-            self.boardView.alpha = 1
-        } completion: { _ in
-            guard !self.chromeModel.isExpanded else { return }
+        let finishCollapseCleanup: () -> Void = { [weak self] in
+            guard let self, !self.chromeModel.isExpanded else { return }
             self.expandedHost?.view.isHidden = true
             // Release the SwiftUI canvas hosting controller + its backing render buffers while collapsed.
             // `chromeModel.session` retains program + state (~KB) for 2-minute follow-ups.
@@ -1005,6 +1100,48 @@ final class KeyboardViewController: UIInputViewController {
                 malloc_zone_pressure_relief(nil, 0)
                 KeyboardMemory.logFootprint("collapsedToKeys")
             }
+        }
+
+        if wasExpanded && animated && KeysToScreenTransition.shouldAnimate && view.window != nil {
+            let collapsedH = isLandscape ? CGFloat(194) : CGFloat(260)
+            let expandedH = isLandscape ? CGFloat(276) : CGFloat(430)
+            keysTransition.animateCollapse(.init(
+                container: rootContainer,
+                boardView: boardView,
+                sparkBarView: sparkBarHost.view,
+                expandedView: expandedHost?.view,
+                isDark: chromeModel.isDark,
+                isCompact: isLandscape,
+                collapsedHeight: collapsedH,
+                expandedHeight: expandedH,
+                sparkBarHeight: sparkBarHeight(),
+                shrinkHeightImmediate: { [weak self] in
+                    self?.updateLayoutHeights(animated: false)
+                },
+                onComplete: finishCollapseCleanup
+            ))
+            return
+        }
+
+        sparkBarHost.view.isHidden = false
+        boardView.isHidden = false
+        boardView.setGlyphsAlpha(1.0)
+        sparkBarHost.view.alpha = animated ? 0 : 1
+        boardView.alpha = animated ? 0 : 1
+
+        updateLayoutHeights(animated: animated, springDuration: 0.30)
+
+        if animated {
+            UIView.animate(withDuration: 0.20, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.expandedHost?.view.alpha = 0
+                self.sparkBarHost.view.alpha = 1
+                self.boardView.alpha = 1
+            } completion: { _ in
+                finishCollapseCleanup()
+            }
+        } else {
+            expandedHost?.view.alpha = 0
+            finishCollapseCleanup()
         }
     }
 

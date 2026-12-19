@@ -2,6 +2,20 @@ import FlintKit
 import Foundation
 import UIKit
 
+extension UITextDocumentProxy {
+    var flintFieldKind: FlintFieldKind {
+        switch returnKeyType {
+        case .search, .google, .yahoo: return .search
+        default:
+            switch keyboardType {
+            case .webSearch: return .search
+            case .URL: return .url
+            default: return .message
+            }
+        }
+    }
+}
+
 @MainActor
 final class LiveMirrorController {
     var onActiveStateChange: ((Bool) -> Void)?
@@ -9,6 +23,7 @@ final class LiveMirrorController {
         didSet { if oldValue != isActive { onActiveStateChange?(isActive) } }
     }
     private var document: UUID?
+    private var field: FlintFieldKind = .message
     private var originalDraft = ""
     private(set) var committedText = ""
     private var fullReply = ""
@@ -21,6 +36,7 @@ final class LiveMirrorController {
     func beginSession(originalDraft: String, proxy: UITextDocumentProxy) {
         resetAll()
         document = proxy.documentIdentifier
+        field = proxy.flintFieldKind
         self.originalDraft = originalDraft
         committedText = originalDraft
         _ = verify(proxy)
@@ -68,7 +84,7 @@ final class LiveMirrorController {
 
     func scheduleMirror(replyText: String, proxyProvider: @escaping @MainActor () -> UITextDocumentProxy?) {
         pauseForCollapse()
-        fullReply = Self.normalizeReply(replyText)
+        fullReply = field.insertionText(Self.normalizeReply(replyText))
         let target = Self.humanText(fullReply)
         guard isActive, !target.isEmpty else { return }
         guard target != committedText else {
@@ -98,14 +114,14 @@ final class LiveMirrorController {
     func flushHumanReply(_ reply: String, proxy: UITextDocumentProxy) {
         pauseForCollapse()
         guard isActive else { return }
-        fullReply = Self.normalizeReply(reply)
+        fullReply = field.insertionText(Self.normalizeReply(reply))
         let target = Self.humanText(fullReply)
         if !target.isEmpty { hasSuccessfullyMirrored = replace(with: target, proxy: proxy) }
     }
 
     func commitFinalReply(_ reply: String, insertOnly: Bool, proxy: UITextDocumentProxy) -> Bool {
         pauseForCollapse()
-        fullReply = Self.normalizeReply(reply)
+        fullReply = field.insertionText(Self.normalizeReply(reply))
         guard !fullReply.isEmpty, document == proxy.documentIdentifier else { return false }
         if insertOnly {
             guard !isActive, proxy.selectedText?.isEmpty != false else { return false }

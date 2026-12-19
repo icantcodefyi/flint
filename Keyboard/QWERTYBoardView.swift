@@ -521,6 +521,39 @@ final class QWERTYBoardView: UIView {
         }
     }
 
+    /// Lightweight geometric snapshot of every active keycap for `KeysToScreenTransition` (no bitmaps).
+    func keycapSnapshots() -> [KeycapGeometrySnapshot] {
+        guard !keySpecs.isEmpty else { return [] }
+        let radius: CGFloat = isCompact ? 4.2 : 4.6
+        let shiftActive = (shiftState != .off)
+
+        // Group specs into visual rows by quantized Y position, then sort left-to-right within each row.
+        var rowBuckets: [Int: [KeySpec]] = [:]
+        for spec in keySpecs {
+            let bucket = Int(round(spec.frame.minY / 10.0))
+            rowBuckets[bucket, default: []].append(spec)
+        }
+        let sortedBuckets = rowBuckets.keys.sorted()
+
+        var snapshots: [KeycapGeometrySnapshot] = []
+        snapshots.reserveCapacity(keySpecs.count)
+        for (rowIdx, bucket) in sortedBuckets.enumerated() {
+            let specsInRow = (rowBuckets[bucket] ?? []).sorted { $0.frame.minX < $1.frame.minX }
+            for (colIdx, spec) in specsInRow.enumerated() {
+                snapshots.append(KeycapGeometrySnapshot(
+                    kind: spec.kind,
+                    row: rowIdx,
+                    column: colIdx,
+                    frameInBoard: spec.frame,
+                    cornerRadius: radius,
+                    isShiftActive: shiftActive,
+                    returnStyle: returnStyle
+                ))
+            }
+        }
+        return snapshots
+    }
+
     @objc private func globeTouchEvent(_ sender: UIButton, forEvent event: UIEvent) {
         delegate?.boardHandleGlobeEvent(sender, event: event)
     }
