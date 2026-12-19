@@ -3,6 +3,8 @@ import zlib
 #if !MESSAGES_TEST
 import FlintKit
 import Messages
+import OpenUI
+import OpenUILang
 import SwiftUI
 #endif
 
@@ -59,16 +61,53 @@ enum CardURL {
     }
 }
 
-// Keep transport metadata out of the runtime. A regenerated card may only contain
-// the program's own state, so the controller retains the original votes separately.
+// Only the originating device's local identifier travels as the author.
+// Remote identifiers are scoped to the *viewer's* device, so never compare them.
+struct PollInfo: Codable, Equatable {
+    let author: UUID
+    let people: Int
+    let options: [String]
+    var maps: String?
+    var isTime = false
+
+    var mapsURL: URL? {
+        guard let maps, let url = URL(string: maps), url.scheme == "https",
+              let host = url.host?.lowercased(),
+              ["maps.apple.com", "maps.google.com", "maps.app.goo.gl"].contains(host)
+                || (["google.com", "www.google.com"].contains(host) && url.path.hasPrefix("/maps"))
+        else { return nil }
+        return url
+    }
+
+    static func day(in title: String) -> String? {
+        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Tonight", "Tomorrow"]
+            .first { title.localizedCaseInsensitiveContains($0) }
+    }
+
+    func plan(_ choice: String, card: FlintCard) -> String {
+        let detail = card.subtitle ?? ""
+        let day = Self.day(in: card.title)
+        let title = isTime ? "\(day ?? card.title) \(choice)" : choice
+        return detail.isEmpty || title.contains(detail) ? title : "\(title) · \(detail)"
+    }
+}
+
+// The program receives only its own bindings. In particular, $vote is always
+// local, even when the last writer of the shared card was someone else.
 struct CardVotes {
     private static let key = "_flintVotes"
+    private static let pollKey = "_flintPoll"
+    private static let lockKey = "_flintLock"
     private struct Vote: Codable {
         let choice: String
         let written: Int64
     }
     private var entries: [String: Vote] = [:]
+    private(set) var poll: PollInfo?
+    private(set) var locked: String?
     var byParticipant: [String: String] { entries.mapValues(\.choice) }
+
+    init(poll: PollInfo? = nil) { self.poll = poll }
 
     static func state(_ card: FlintCard) throws -> [String: Any] {
         guard let object = try JSONSerialization.jsonObject(with: Data(card.stateJSON.utf8)) as? [String: Any]
@@ -77,7 +116,6 @@ struct CardVotes {
     }
 
     static func choice(in state: [String: Any]) -> String? {
-        // An unchosen poll must not count its time picker as a movie vote.
         if let vote = (state["$vote"] ?? state["vote"]) as? String {
             return vote.isEmpty ? nil : vote
         }
@@ -88,18 +126,55 @@ struct CardVotes {
     }
 
     mutating func merge(_ card: FlintCard) throws {
-        guard let object = try Self.state(card)[Self.key] as? [String: Any] else { return }
-        let data = try JSONSerialization.data(withJSONObject: object)
-        let latest = try JSONDecoder().decode([String: Vote].self, from: data)
-        // A later envelope can contain an older vote for someone else.
-        entries.merge(latest) { old, new in old.written > new.written ? old : new }
+        guard locked == nil else { return }
+        let state = try Self.state(card)
+        func decode<T: Decodable>(_ type: T.Type, key: String) throws -> T? {
+            guard let raw = state[key] else { return nil }
+            guard let object = raw as? [String: Any] else { throw CardURL.Failure.malformed }
+            return try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: object))
+        }
+        let incoming = try decode(PollInfo.self, key: Self.pollKey)
+        if let incoming {
+            guard poll == nil || poll == incoming,
+                  incoming.people > 0, incoming.options.count >= 2,
+                  Set(incoming.options).count == incoming.options.count,
+                  incoming.options.allSatisfy({ !$0.isEmpty })
+            else { throw CardURL.Failure.malformed }
+        } else if poll != nil { throw CardURL.Failure.malformed }
+        let latest = try decode([String: Vote].self, key: Self.key) ?? [:]
+        guard latest.allSatisfy({ id, vote in
+            UUID(uuidString: id)?.uuidString == id && !vote.choice.isEmpty &&
+                (incoming?.options.contains(vote.choice) ?? true)
+        }) else { throw CardURL.Failure.malformed }
+        if let lock = state[Self.lockKey] {
+            guard incoming != nil, let winner = lock as? String,
+                  latest.values.contains(where: { $0.choice == winner }) else { throw CardURL.Failure.malformed }
+            // A lock freezes the exact tally the sender confirmed.
+            entries = latest
+            locked = winner
+        } else {
+            entries.merge(latest) { old, new in
+                (old.written, old.choice) > (new.written, new.choice) ? old : new
+            }
+        }
+        poll = incoming
     }
 
-    mutating func record(_ choice: String, for participant: UUID) {
+    @discardableResult
+    mutating func record(_ choice: String, for participant: UUID) -> Bool {
+        guard locked == nil, !choice.isEmpty,
+              poll?.options.contains(choice) ?? true else { return false }
         let id = participant.uuidString
         let now = Int64(Date().timeIntervalSince1970 * 1_000)
         let last = entries[id]?.written ?? 0
         entries[id] = Vote(choice: choice, written: max(now, last == .max ? last : last + 1))
+        return true
+    }
+
+    mutating func lock(_ choice: String, by participant: UUID) -> Bool {
+        guard locked == nil, poll?.author == participant, byParticipant.values.contains(choice) else { return false }
+        locked = choice
+        return true
     }
 
     var totals: [(String, Int)] {
@@ -107,10 +182,16 @@ struct CardVotes {
             .sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
     }
 
-    func applying(to card: FlintCard) throws -> FlintCard {
+    func applying(to card: FlintCard, for reader: UUID? = nil) throws -> FlintCard {
         var result = card
         var state = try Self.state(card)
-        state[Self.key] = entries.isEmpty ? nil : try JSONSerialization.jsonObject(with: JSONEncoder().encode(entries))
+        let exporting = reader == nil
+        state[Self.key] = !exporting || entries.isEmpty ? nil : try JSONSerialization.jsonObject(with: JSONEncoder().encode(entries))
+        state[Self.pollKey] = try exporting ? poll.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } : nil
+        state[Self.lockKey] = exporting ? locked : nil
+        if poll != nil {
+            state["$vote"] = reader.flatMap { byParticipant[$0.uuidString] } ?? ""
+        }
         let json = try JSONSerialization.data(withJSONObject: state, options: [.sortedKeys, .withoutEscapingSlashes])
         result.stateJSON = String(decoding: json, as: UTF8.self)
         return result
@@ -118,9 +199,120 @@ struct CardVotes {
 }
 
 #if !MESSAGES_TEST
-// MARK: - Composer
-
 private let accent = FlintTheme.accent
+
+// Capture the already-paid results for the lifetime of a single composer.
+// A shared poll needs the actual option labels even for Query + @Each.
+// Do not run a second request or transmit the rest of a Monid response.
+private struct CapturingTools: OpenUIToolProvider {
+    let tools: any OpenUIToolProvider
+    let remember: @MainActor @Sendable (String, OpenUIValue) -> Void
+
+    func call(_ name: String, arguments: OpenUIValue) async throws -> OpenUIValue {
+        let value = try await tools.call(name, arguments: arguments)
+        await remember(name + arguments.jsonString, value)
+        return value
+    }
+}
+
+private struct ScreenPoll {
+    private static let library = try? Library(json: LangText(FlintLibrary.library.specJSON))
+    let title: String
+    let subtitle: String
+    let labels: [String]
+    let maps: String?
+    let isTime: Bool
+    let nativePoll: Bool
+    let senderChoice: String?
+
+    @MainActor
+    init?(session: FlintSession, results: [String: OpenUIValue]) {
+        guard let parsed = Self.library?.parse(LangText(session.program)),
+              case .object(let state) = try? PropValue(json: session.state.json).kind else { return nil }
+        var context = EvaluationContext(state: state)
+        for query in parsed.queryStatements {
+            let node = parsed.toQueryNode(query, context)
+            context.queryResults[node.statementId] = results[node.toolName + node.args.jsonString]
+        }
+        guard let screen = parsed.evaluateRoot(context),
+              let title = screen.props["title"]?.stringValue else { return nil }
+        let children = screen.props["children"]?.arrayValue?.compactMap { value -> ElementNode? in
+            if case .element(let child) = value.kind { return child }
+            return nil
+        } ?? []
+        let poll = children.first { $0.typeName == "Poll" }
+        let placeRail = children.first { $0.typeName == "PlaceRail" }
+        let time = children.first { $0.typeName == "TimePicker" || $0.typeName == "Choices" }
+        var place: String?
+        var link: String?
+        if let rail = placeRail {
+            let cards = rail.props["cards"]?.arrayValue?.compactMap { value -> ElementNode? in
+                if case .element(let child) = value.kind { return child }
+                return nil
+            } ?? []
+            let selected = cards.first { $0.props["selected"]?.boolValue == true }
+                ?? cards.first { $0.props["name"]?.stringValue == rail.props["selected"]?.stringValue }
+                ?? cards.first
+            place = selected?.props["name"]?.stringValue
+            link = selected?.props["mapsUrl"]?.stringValue
+        }
+        var names: [String] = []
+        if let poll {
+            names = poll.props["options"]?.arrayValue?.compactMap { $0[key: "label"]?.stringValue } ?? []
+            nativePoll = true
+        } else if let time, place != nil {
+            names = time.props["options"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            if let custom = session.state["$time"]?.stringValue, !custom.isEmpty, !names.contains(custom) {
+                names.append(custom)
+            }
+            nativePoll = false
+        } else { return nil }
+        var seen = Set<String>()
+        labels = names.filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard labels.count >= 2 else { return nil }
+        isTime = labels.allSatisfy { $0.first?.isNumber == true && $0.contains(":") }
+        guard poll != nil || isTime else { return nil }
+        self.title = title
+        // Never interpret a model-supplied default (or dinner time picker)
+        // as consent to vote. Only carry a changed, valid poll binding.
+        let selection = session.state["$vote"]?.stringValue
+        senderChoice = nativePoll && selection != parsed.stateDeclarations["$vote"]?.stringValue
+            ? selection.flatMap { seen.contains($0) ? $0 : nil } : nil
+        if let place {
+            let area = session.context?.place?.components(separatedBy: ",").first ?? ""
+            subtitle = area.isEmpty || place.localizedCaseInsensitiveContains(area) ? place : "\(place), \(area)"
+        } else {
+            subtitle = poll?.props["planPlace"]?.stringValue ??
+                (isTime ? nil : session.state["$time"]?.stringValue) ?? screen.props["subtitle"]?.stringValue ?? ""
+        }
+        maps = link ?? poll?.props["mapsUrl"]?.stringValue ?? session.replyText.split(whereSeparator: \.isWhitespace)
+            .last(where: { $0.hasPrefix("https://") }).map(String.init)
+    }
+
+    // Pass data as state, never interpolate untrusted labels into Lang source.
+    func card(for poll: PollInfo) throws -> FlintCard {
+        let state: [String: Any] = ["$title": title, "$detail": subtitle, "$vote": "",
+                                    "$day": isTime ? PollInfo.day(in: title) ?? title : "",
+                                    "$maps": poll.mapsURL?.absoluteString ?? "",
+                                    "$options": labels.map { ["label": $0] },
+                                    "$question": isTime ? "What time works?" : "Which one?"]
+        let json = try JSONSerialization.data(withJSONObject: state, options: [.sortedKeys])
+        return FlintCard(title: title, subtitle: subtitle, program: #"""
+        root = Screen($title, [poll], $detail)
+        $title = ""
+        $detail = ""
+        $options = []
+        $question = ""
+        $vote = ""
+        $day = ""
+        $maps = ""
+        $locked = ""
+        poll = Poll($options, $vote, $question, $locked, false, $detail, $day, $maps)
+        """#, stateJSON: String(decoding: json, as: UTF8.self))
+    }
+}
+
+// MARK: - Composer
 
 @MainActor @Observable
 private final class Composer {
@@ -129,38 +321,45 @@ private final class Composer {
     var expanded = false
     var editing = false
     var showingCard = false
+    var isStarter = false
     var inserting = false
     var error: String?
     var votes = CardVotes()
     var selected: MSMessage?
+    var card: FlintCard?
+    var participant: UUID?
+    var results: [String: OpenUIValue] = [:]
+    var screenPoll: ScreenPoll?
+    #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+    var openTestPoll: (() -> Void)?
+    #endif
+
+    func updatePoll() {
+        guard selected == nil, session.phase == .done,
+              session.program.contains("Poll") || session.program.contains("PlaceRail") else {
+            screenPoll = nil
+            return
+        }
+        screenPoll = ScreenPoll(session: session, results: results)
+    }
 }
 
-private enum Suggestion: String {
-    case dinner = "Dinner tonight"
-    case split = "Split a bill"
-    case movie = "Movie poll"
-
-    static var current: [Self] {
-        switch Calendar.current.component(.hour, from: Date()) {
-        case 6..<14: [.split, .dinner, .movie]
-        case 14..<20: [.dinner, .movie, .split]
-        default: [.movie, .split, .dinner]
-        }
-    }
+private enum Starter: String, CaseIterable {
+    case late = "Late", when = "When", split = "Split"
 
     var icon: String {
         switch self {
-        case .dinner: "fork.knife"
-        case .split: "receipt"
-        case .movie: "popcorn"
+        case .late: "clock"
+        case .when: "calendar"
+        case .split: "divide.circle"
         }
     }
 
-    var prompt: String {
+    var card: FlintCard {
         switch self {
-        case .dinner: "Dinner tonight? Somewhere nearby, not too pricey."
-        case .split: "Split the Goa trip: ₹18,400 for stays, ₹6,200 fuel, 4 of us, Sam didn't come on day 2."
-        case .movie: "Movie tonight? Poll the group on three funny movies."
+        case .late: FlintStarters.late
+        case .when: FlintStarters.when
+        case .split: FlintStarters.split
         }
     }
 }
@@ -169,8 +368,15 @@ private struct ComposerView: View {
     @Bindable var model: Composer
     let expand: () -> Void
     let ask: (String) -> Void
+    let start: (FlintCard) -> Void
     let reset: () -> Void
     let insert: (FlintOutgoing) -> Void
+    let invite: (ScreenPoll) -> Void
+    let vote: (String) -> Void
+    let lock: (String) -> Void
+    @ScaledMetric(relativeTo: .body) private var starterHeight: CGFloat = 254
+    @ScaledMetric(relativeTo: .body) private var dinnerHeight: CGFloat = 458
+    @ScaledMetric(relativeTo: .body) private var movieHeight: CGFloat = 590
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -178,62 +384,114 @@ private struct ComposerView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.showingCard {
-                HStack {
-                    Button(action: reset) {
-                        Label("New", systemImage: "chevron.left").frame(minHeight: 44)
-                    }
-                    Spacer()
-                    if !model.votes.byParticipant.isEmpty {
-                        Menu {
-                            ForEach(model.votes.totals, id: \.0) { name, count in
-                                Text("\(name) · \(count)")
+                if !model.isStarter || model.expanded { header }
+                FlintCanvas(session: model.session, onSend: insert)
+                    .flintPollContext(pollContext)
+                    .onFlintPollLock(lock)
+                    .id(ObjectIdentifier(model.session))
+                    .onChange(of: model.session.phase, initial: true) { model.updatePoll() }
+                    .onChange(of: model.session.state) { model.updatePoll() }
+                    .frame(maxHeight: canvasHeight, alignment: .top)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(FlintTheme.canvasBackground.ignoresSafeArea())
+                    .overlay(alignment: .topTrailing) {
+                        if model.isStarter && !model.expanded {
+                            Button(action: reset) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
-                        } label: {
-                            let count = model.votes.byParticipant.count
-                            Label(count == 1 ? "1 vote" : "\(count) votes", systemImage: "chart.bar.fill")
-                                .frame(minHeight: 44)
+                            .accessibilityLabel("Back to starters")
+                            .buttonStyle(FlintPressButtonStyle())
                         }
                     }
-                }
-                .overlay {
-                    if typeSize < .xxLarge {
-                        Brand.Lockup(fontSize: 18, textColor: .primary)
-                    }
-                }
-                .padding(.horizontal, 18)
-                FlintCanvas(session: model.session, onSend: insert)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .disabled(model.inserting)
             } else {
                 ScrollView {
-                    VStack(spacing: 18) {
+                    VStack(spacing: 14) {
                         field
                         suggestions
+                        #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+                        Button("Open staged poll · Relay test") { model.openTestPoll?() }.frame(minHeight: 44)
+                        #endif
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 18)
+                    .padding(.vertical, 16)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
+        .disabled(model.inserting)
         .animation(reduceMotion ? nil : FlintTheme.Motion.snappy, value: model.showingCard)
         .tint(accent)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-        .onChange(of: model.expanded) { _, expanded in
-            focused = expanded && model.editing && !model.showingCard
-        }
         .alert("Flint", isPresented: Binding(get: { model.error != nil },
                                             set: { if !$0 { model.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(model.error ?? "") }
     }
 
+    private var canvasHeight: CGFloat {
+        guard model.expanded, !typeSize.isAccessibilitySize else { return .infinity }
+        if model.isStarter { return starterHeight }
+        if let screen = model.screenPoll { return screen.nativePoll ? movieHeight : dinnerHeight }
+        return .infinity
+    }
+
+    private var pollContext: FlintPollContext? {
+        // A generated program must never supply its own tally or lock permissions.
+        guard let poll = model.votes.poll, let participant = model.participant else { return FlintPollContext() }
+        let others = model.votes.byParticipant.filter { $0.key != participant.uuidString }
+        let counts = Dictionary(grouping: others.values, by: { $0 }).mapValues(\.count)
+        return FlintPollContext(otherVotesByOption: counts, participantCount: poll.people,
+                                canLock: poll.author == participant, lockedChoice: model.votes.locked)
+    }
+
+    private var header: some View {
+        HStack {
+            Button(action: reset) {
+                Label("New", systemImage: "chevron.left").frame(minHeight: 44)
+            }
+            Spacer()
+            if let screen = model.screenPoll, screen.isTime {
+                Button("Poll times") { invite(screen) }.frame(minHeight: 44)
+            } else if model.votes.poll != nil, model.votes.locked == nil {
+                let selection = model.session.state["$vote"]?.stringValue ?? ""
+                let previous = model.participant.flatMap { model.votes.byParticipant[$0.uuidString] }
+                Button("Send vote") { vote(selection) }
+                    .frame(minHeight: 44)
+                    .disabled(selection.isEmpty || selection == previous)
+                    .opacity(selection.isEmpty || selection == previous ? 0.4 : 1)
+            }
+        }
+        .buttonStyle(FlintPressButtonStyle())
+        .foregroundStyle(accent)
+        .overlay {
+            if typeSize < .xxLarge {
+                #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+                Text("Relay test").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                #else
+                Brand.Lockup(fontSize: 18, textColor: .primary)
+                #endif
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
     private var field: some View {
         HStack(spacing: 0) {
             let placeholder = "What should this chat decide?"
+            let isEmpty = model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if model.expanded {
                 TextField(placeholder, text: $model.prompt)
                     .focused($focused)
+                    .task {
+                        // The compact button and expanded text field are distinct
+                        // controls. Request focus only after the field is mounted.
+                        await Task.yield()
+                        if model.editing && !Task.isCancelled { focused = true }
+                    }
                     .submitLabel(.go)
                     .onSubmit { submit(model.prompt) }
             } else {
@@ -246,14 +504,16 @@ private struct ComposerView: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlintPressButtonStyle())
             }
             Button { submit(model.prompt) } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
+                    .foregroundStyle(isEmpty ? Color(uiColor: .tertiaryLabel) : accent)
                     .frame(width: 44, height: 44)
             }
+            .buttonStyle(FlintPressButtonStyle())
             .accessibilityLabel("Create card")
-            .disabled(model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(isEmpty)
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)
@@ -264,8 +524,12 @@ private struct ComposerView: View {
     private var suggestions: some View {
         let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
-            ForEach(Suggestion.current, id: \.self) { item in
-                Button { submit(item.prompt) } label: {
+            ForEach(Starter.allCases, id: \.self) { item in
+                Button {
+                    focused = false
+                    FlintHaptics.selection()
+                    start(item.card)
+                } label: {
                     VStack(spacing: 10) {
                         Image(systemName: item.icon)
                             .font(.title2.weight(.medium))
@@ -273,14 +537,13 @@ private struct ComposerView: View {
                         Text(item.rawValue)
                             .font(.subheadline.weight(.medium))
                             .minimumScaleFactor(0.9)
-                            .lineLimit(2, reservesSpace: true)
+                            .foregroundStyle(.primary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 22)
-                    .padding(.bottom, 6)
+                    .padding(.vertical, 18)
                     .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlintPressButtonStyle())
             }
         }
     }
@@ -294,43 +557,56 @@ private struct ComposerView: View {
     }
 }
 
-// OpenUIView binds its runtime on appearance. A synchronous offscreen render
-// would miss that lifecycle, so render the committed result without controls.
+// ImageRenderer does not run OpenUIView's lifecycle. Draw the committed
+// snapshot from the same immutable vote set that we encode in the URL.
 private struct CardPreview: View {
     let card: FlintCard
     let reply: String
     let votes: CardVotes
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            let count = votes.byParticipant.count
-            // Messages overlays the app badge and remove button on the top corners.
-            Text(card.subtitle ?? card.title)
-                .font(.headline).lineLimit(2)
-                .padding(.horizontal, 22)
-            if count == 0 {
-                Text(reply).font(.subheadline).lineLimit(4)
-            } else {
-                ForEach(votes.totals.prefix(3), id: \.0) { name, count in
+        VStack(alignment: .leading, spacing: 9) {
+            if let poll = votes.poll, let winner = votes.locked {
+                Label("Locked in", systemImage: "lock.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 23)
+                Text(poll.plan(winner, card: card))
+                    .font(.title3.weight(.semibold)).lineLimit(4)
+                if poll.mapsURL != nil {
+                    Label("Open in Maps", systemImage: "map.fill")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(accent)
+                }
+            } else if let poll = votes.poll {
+                let count = votes.byParticipant.count
+                let tally = Dictionary(uniqueKeysWithValues: votes.totals)
+                let detail = card.subtitle ?? ""
+                Text(detail.isEmpty ? card.title : detail)
+                    .font(.headline).lineLimit(2).padding(.horizontal, 23)
+                ForEach(poll.options.prefix(5), id: \.self) { label in
+                    let number = tally[label, default: 0]
                     HStack {
-                        Text(name).lineLimit(1)
+                        Text(label).lineLimit(1)
                         Spacer()
-                        Text("\(count)").monospacedDigit().bold()
+                        Text("\(number)").monospacedDigit().bold()
                     }
                     .font(.subheadline)
                     .padding(.horizontal, 12)
-                    .frame(height: 34)
+                    .frame(height: 31)
                     .background(alignment: .leading) {
                         GeometryReader { geo in
                             RoundedRectangle(cornerRadius: 9)
-                                .fill(FlintTheme.accentSoft)
-                                .frame(width: geo.size.width * CGFloat(count) / CGFloat(votes.byParticipant.count))
+                                .fill(accent.opacity(0.23))
+                                .frame(width: geo.size.width * CGFloat(number) / CGFloat(max(1, count)))
                         }
                     }
                     .background(FlintTheme.surfaceTertiary, in: RoundedRectangle(cornerRadius: 9))
                 }
-                Label(count == 1 ? "1 vote" : "\(count) votes", systemImage: "chart.bar.fill")
+                Label("\(count) of \(max(poll.people, count)) voted", systemImage: "chart.bar.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            } else {
+                Text(card.subtitle ?? card.title).font(.headline).lineLimit(2).padding(.horizontal, 23)
+                Text(reply).font(.subheadline).lineLimit(4)
             }
         }
         .padding(18)
@@ -346,12 +622,31 @@ final class MessagesViewController: MSMessagesAppViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        FlintCanvas.toolProviderFactory = { [weak model] session in
+            CapturingTools(tools: FlintTools.provider(for: session)) { [weak model, weak session] key, value in
+                guard let model, model.session === session else { return }
+                model.results[key] = value
+                model.updatePoll()
+            }
+        }
+        #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+        model.openTestPoll = { [weak self] in
+            guard let staged = SimulatorRelay.take() else {
+                self?.model.error = "No staged poll"
+                return
+            }
+            self?.restore(staged)
+        }
+        #endif
         let root = ComposerView(model: model, expand: { [weak self] in
             self?.requestPresentationStyle(.expanded)
-        }, ask: { [weak self] in self?.ask($0) }, reset: { [weak self] in
+        }, ask: { [weak self] in self?.ask($0) }, start: { [weak self] in self?.start($0) }, reset: { [weak self] in
             self?.reset()
             self?.requestPresentationStyle(.compact)
-        }, insert: { [weak self] in self?.insert($0) })
+        }, insert: { [weak self] in self?.insert($0) },
+           invite: { [weak self] in self?.invite($0) },
+           vote: { [weak self] in self?.update($0, locking: false) },
+           lock: { [weak self] in self?.update($0, locking: true) })
         let host = UIHostingController(rootView: root)
         addChild(host)
         host.view.frame = view.bounds
@@ -362,6 +657,7 @@ final class MessagesViewController: MSMessagesAppViewController {
 
     override func willBecomeActive(with conversation: MSConversation) {
         super.willBecomeActive(with: conversation)
+        model.participant = conversation.localParticipantIdentifier
         model.expanded = presentationStyle == .expanded
         if let message = conversation.selectedMessage {
             restore(message)
@@ -372,6 +668,7 @@ final class MessagesViewController: MSMessagesAppViewController {
 
     override func didSelect(_ message: MSMessage, conversation: MSConversation) {
         super.didSelect(message, conversation: conversation)
+        model.participant = conversation.localParticipantIdentifier
         if !model.inserting { restore(message) }
     }
 
@@ -381,6 +678,9 @@ final class MessagesViewController: MSMessagesAppViewController {
               let url = message.url, let card = try? CardURL.decode(url) else { return }
         // Preserve the user's in-progress selection when a new vote arrives.
         try? model.votes.merge(card)
+        if model.votes.locked != nil, model.expanded {
+            requestPresentationStyle(.compact)
+        }
     }
 
     override func didTransition(to presentationStyle: MSMessagesAppPresentationStyle) {
@@ -393,23 +693,35 @@ final class MessagesViewController: MSMessagesAppViewController {
         model.prompt = ""
         model.editing = false
         model.showingCard = false
+        model.isStarter = false
         model.votes = CardVotes()
         model.selected = nil
+        model.card = nil
+        model.screenPoll = nil
+        model.results = [:]
         model.error = nil
     }
 
     private func restore(_ message: MSMessage) {
+        let sameSession = message.session != nil && model.selected?.session == message.session
+        let previous = sameSession ? model.votes : CardVotes()
         reset()
+        model.votes = previous
         do {
             guard let url = message.url else { throw CardURL.Failure.malformed }
             let card = try CardURL.decode(url)
             try model.votes.merge(card)
             // Opening a message must never start a paid query on the recipient's key.
             model.session = FlintSession(engine: .replay())
-            model.session.open(try CardVotes().applying(to: card))
+            model.card = card
+            model.session.open(try model.votes.applying(to: card, for: model.participant))
             model.selected = message
             model.showingCard = true
-            if !model.expanded { requestPresentationStyle(.expanded) }
+            if model.votes.locked != nil {
+                if model.expanded { requestPresentationStyle(.compact) }
+            } else if !model.expanded {
+                requestPresentationStyle(.expanded)
+            }
         } catch {
             model.error = "This card couldn’t be opened. Ask for a new one."
         }
@@ -425,18 +737,101 @@ final class MessagesViewController: MSMessagesAppViewController {
                           hostApp: "Messages", place: place.isEmpty ? nil : place))
     }
 
+    private func start(_ card: FlintCard) {
+        guard !card.program.isEmpty else {
+            model.error = "This starter isn’t available."
+            return
+        }
+        // Leave the transcript visible when a short starter fits in the drawer.
+        let needsSpace = traitCollection.preferredContentSizeCategory > .large ||
+            traitCollection.verticalSizeClass == .compact || view.bounds.height < 234
+        if needsSpace && !model.expanded { requestPresentationStyle(.expanded) }
+        model.isStarter = true
+        model.editing = false
+        model.showingCard = true
+        model.session = FlintSession(engine: .replay())
+        model.session.open(card)
+    }
+
+    private func invite(_ screen: ScreenPoll) {
+        guard let conversation = activeConversation else { return }
+        do {
+            let poll = PollInfo(author: conversation.localParticipantIdentifier,
+                                people: conversation.remoteParticipantIdentifiers.count + 1,
+                                options: screen.labels, maps: screen.maps, isTime: screen.isTime)
+            let card = try screen.card(for: poll)
+            var votes = CardVotes(poll: poll)
+            if let choice = screen.senderChoice { votes.record(choice, for: poll.author) }
+            let instruction = screen.isTime ? "Vote for a time" : "Tap to vote"
+            deliver(card, caption: card.title, summary: instruction, votes: votes)
+        } catch {
+            model.error = "Couldn’t create this poll. Try again."
+        }
+    }
+
+    private func update(_ choice: String, locking: Bool) {
+        guard let card = model.card, let participant = model.participant,
+              let poll = model.votes.poll, model.votes.locked == nil,
+              poll.options.contains(choice), model.selected?.session != nil else { return }
+        var votes = model.votes
+        // A sender may confirm their own new selection and the plan in one tap.
+        if locking {
+            if let selection = model.session.state["$vote"]?.stringValue, poll.options.contains(selection) {
+                votes.record(selection, for: participant)
+            }
+            guard votes.lock(choice, by: participant) else { return }
+        } else if !votes.record(choice, for: participant) { return }
+        let action = locking ? "locked" : "voted"
+        let caption = "$\(participant.uuidString) \(action) \(choice)"
+        let summary = locking ? poll.plan(choice, card: card) : "\(votes.byParticipant.count) of \(poll.people) voted"
+        deliver(card, caption: caption, summary: summary, votes: votes, send: true)
+    }
+
     private func insert(_ outgoing: FlintOutgoing) {
+        if let screen = model.screenPoll, screen.nativePoll {
+            invite(screen)
+            return
+        }
+        let words = outgoing.text.split(whereSeparator: \.isWhitespace)
+            .filter { !$0.hasPrefix("https://") && !$0.hasPrefix("http://") }
+        let summary = String(words.joined(separator: " ").prefix(140))
+        deliver(outgoing.card, caption: outgoing.card?.title ?? "", summary: summary,
+                votes: CardVotes(), plainText: outgoing.text)
+    }
+
+    private func deliver(_ card: FlintCard?, caption: String, summary: String, votes: CardVotes,
+                         send: Bool = false, plainText: String = "") {
         guard !model.inserting, let conversation = activeConversation else { return }
         model.inserting = true
         Task {
-            defer { model.inserting = false }
-            do {
-                if let card = outgoing.card {
-                    let message = try makeMessage(card, reply: outgoing.text, participant: conversation.localParticipantIdentifier)
-                    try await conversation.insert(message)
-                } else {
-                    try await conversation.insertText(outgoing.text)
+            var completed = false
+            defer {
+                // The component optimistically locks on tap. Restore the editable
+                // snapshot when Messages rejected both send and staging.
+                if !completed, votes.locked != nil, let selected = model.selected {
+                    let error = model.error
+                    restore(selected)
+                    model.error = error
                 }
+                model.inserting = false
+            }
+            do {
+                if let card {
+                    let message = try makeMessage(card, caption: caption, summary: summary, votes: votes)
+                    if send {
+                        // Only explicit Send vote and Lock actions can reach this branch.
+                        do { try await conversation.send(message) }
+                        catch { try await conversation.insert(message) }
+                    } else {
+                        try await conversation.insert(message)
+                    }
+                    #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+                    if votes.poll != nil { try SimulatorRelay.stage(message) }
+                    #endif
+                } else {
+                    try await conversation.insertText(plainText)
+                }
+                completed = true
                 dismiss()
             } catch CardURL.Failure.tooLarge {
                 model.error = "This card is too large for Messages. Try a shorter request."
@@ -446,29 +841,20 @@ final class MessagesViewController: MSMessagesAppViewController {
         }
     }
 
-    private func makeMessage(_ card: FlintCard, reply: String, participant: UUID) throws -> MSMessage {
-        var votes = model.votes
+    private func makeMessage(_ card: FlintCard, caption: String, summary: String, votes: CardVotes) throws -> MSMessage {
         let layout = MSMessageTemplateLayout()
-        layout.caption = card.title
-        let state = try CardVotes.state(card)
-        if let choice = CardVotes.choice(in: state) {
-            votes.record(choice, for: participant)
-            if model.selected != nil {
-                layout.caption = "$\(participant.uuidString) voted \(choice)"
-            }
-        }
-        let words = reply.split(whereSeparator: \.isWhitespace).prefix { !$0.hasPrefix("https://") }
-        let summary = String((words.isEmpty ? reply : words.joined(separator: " ")).prefix(140))
+        layout.caption = caption
         layout.subcaption = summary
         let preview = CardPreview(card: card, reply: summary, votes: votes)
             .environment(\.colorScheme, traitCollection.userInterfaceStyle == .dark ? .dark : .light)
         let renderer = ImageRenderer(content: preview.frame(width: 300))
         renderer.scale = 3
-        layout.image = renderer.uiImage
+        guard let image = renderer.uiImage else { throw CardURL.Failure.malformed }
+        layout.image = image
         let message = MSMessage(session: model.selected?.session ?? MSSession())
         message.url = try CardURL.encode(votes.applying(to: card))
         message.layout = layout
-        message.summaryText = layout.caption
+        message.summaryText = caption
         message.accessibilityLabel = "\(card.title). \(summary)"
         return message
     }

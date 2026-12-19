@@ -49,7 +49,40 @@ enum CardTests {
         precondition(reopened.byParticipant == a.byParticipant)
         let clean = try CardVotes().applying(to: result)
         precondition(clean == card)
-        print("Card URL and vote merge tests passed.")
+        let poll = PollInfo(author: first, people: 2, options: ["7:00", "8:30"],
+                            maps: "https://maps.apple.com/?q=Toit", isTime: true)
+        var sender = CardVotes(poll: poll)
+        let invitation = try CardURL.decode(CardURL.encode(sender.applying(to: card)))
+        var recipient = CardVotes()
+        try recipient.merge(invitation)
+        precondition(recipient.byParticipant.isEmpty && recipient.poll == poll)
+        precondition(!recipient.record("9:00", for: second))
+        precondition(recipient.record("7:00", for: second))
+        let old = try recipient.applying(to: card)
+        precondition(recipient.record("8:30", for: second))
+        precondition(!recipient.lock("8:30", by: second))
+        let vote = try CardURL.decode(CardURL.encode(recipient.applying(to: card)))
+        try sender.merge(vote)
+        try sender.merge(old)
+        let mine = try CardVotes.state(sender.applying(to: card, for: first))
+        let theirs = try CardVotes.state(sender.applying(to: card, for: second))
+        precondition(mine["$vote"] as? String == "" && theirs["$vote"] as? String == "8:30")
+        precondition(mine.keys.sorted() == ["$time", "$vote"])
+        precondition(!sender.lock("7:00", by: first))
+        precondition(sender.record("8:30", for: first))
+        precondition(sender.lock("8:30", by: first))
+        precondition(!sender.lock("8:30", by: first))
+        let locked = try CardURL.decode(CardURL.encode(sender.applying(to: card)))
+        try recipient.merge(locked)
+        try recipient.merge(old)
+        precondition(!recipient.record("7:00", for: second))
+        precondition(recipient.locked == "8:30" && recipient.totals.first?.1 == 2)
+        var badMap = poll
+        badMap.maps = "https://maps.apple.com.evil.com/"
+        precondition(badMap.mapsURL == nil && poll.mapsURL != nil)
+        var mismatched = CardVotes(poll: badMap)
+        precondition((try? mismatched.merge(locked)) == nil)
+        print("Card URL, participant isolation, vote merge and lock tests passed.")
 
         for path in CommandLine.arguments.dropFirst() {
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -60,6 +93,35 @@ enum CardTests {
             precondition(restored.stateJSON == fixture.stateJSON)
             print("\(fixture.title) — \(encoded.absoluteString.utf8.count) bytes")
         }
+    }
+}
+#endif
+
+#if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+import Messages
+
+// iOS 18.5 simulator may reject the native Send arrow with “via satellite”.
+// Opt-in test transport only. Launch Flint in the opposite test conversation
+// after staging a draft. Transfer the session and URL, never synthetic votes.
+// The production build doesn't contain this relay or store message payloads.
+@MainActor
+enum SimulatorRelay {
+    private static let key = "FlintMessagesLoopback"
+
+    static func stage(_ message: MSMessage) throws {
+        guard let session = message.session, let url = message.url else { return }
+        let data = try NSKeyedArchiver.archivedData(withRootObject: session, requiringSecureCoding: true)
+        UserDefaults.standard.set([data, Data(url.absoluteString.utf8)], forKey: key)
+    }
+
+    static func take() -> MSMessage? {
+        guard let data = UserDefaults.standard.array(forKey: key) as? [Data], data.count == 2,
+              let session = try? NSKeyedUnarchiver.unarchivedObject(ofClass: MSSession.self, from: data[0]),
+              let url = URL(string: String(decoding: data[1], as: UTF8.self)) else { return nil }
+        UserDefaults.standard.removeObject(forKey: key)
+        let message = MSMessage(session: session)
+        message.url = url
+        return message
     }
 }
 #endif
