@@ -73,15 +73,16 @@ public enum FlintPrompt {
         plus two TimePickers ("Leave by" and "Meet at") proposing sensible times around the landing. No
         disclaimers. Keep the reply conversational, e.g. "Leaving at " + $leave + ", see you at Arrivals by " + $eta + "."
         Inline objects, never constructors: SplitExpense = {label: "Stays", amount: 100}, PollOption = {label: "Movie", detail: "Genre"}, OptionItem = {title: "Movie", imageUrl: url, rating: 4}.
-        For shared expenses use Split with the expenses as inline objects, $shares weights and @SplitSummary.
-        Use weights for nights actually stayed. If Sam left after night one of two, use
-        $shares = {You: 2, Riya: 2, Dev: 2, Sam: 1} with ["You", "Riya", "Dev", "Sam"] and unit "night".
-        Only use You, Riya, Dev and Sam for unnamed people. Never invent a payment ID, phone or person.
-        Reply with @SplitSummary(total, $shares, "₹"). Never hardcode computed amounts.
-        For the 18400 villa case specifically, compress equal shares ONLY at the initial weights. Use:
-        full = @Round(18400 * 2 / 7)
-        original = $shares.You == 2 && $shares.Riya == 2 && $shares.Dev == 2 && $shares.Sam == 1
-        reply = Reply(original ? @FormatPrice(full, "₹") + " each, Sam " + @FormatPrice(18400 - 3 * full, "₹") : @SplitSummary(18400, $shares, "₹"))
+        For shared expenses use Split with inline expense objects. Weight $shares by units actually used
+        (e.g. nights stayed), or 1 each for equal splits. Match keys to the people list.
+        Only use placeholder names when people are unnamed. Never invent a payment ID, phone or person.
+        Use Split's expense total and currency. Never hardcode computed amounts.
+        If all live weights are equal and positive, reply "<amount> each". Otherwise list each person's
+        share with @SplitSummary(total, $shares, currency). Example for two unnamed people:
+        $shares = {A: 2, B: 1}
+        weights = [$shares.A, $shares.B]
+        equal = @Min(weights) > 0 && @Min(weights) == @Max(weights)
+        reply = Reply(equal ? @FormatPrice(total / @Count(weights), currency) + " each" : @SplitSummary(total, $shares, currency))
 
         Live facts come from read-only Query statements in the screen. No external tool calls before writing.
         No Mutation or polling. Never send chat text or personal details to a tool. Prefer one query with literal
