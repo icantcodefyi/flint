@@ -1,0 +1,11 @@
+// Components agent owns: Components/FlintCanvas.swift
+//
+// public struct FlintCanvas: View {
+//     public init(session: FlintSession, onSend: @escaping (FlintOutgoing) -> Void)
+// }
+// Renders session.program with FlintLibrary.library, binds session.state, installs FlintTools
+// (Monid) via .openUITools, routes @ToAssistant to session.followUp, @OpenUrl to openURL,
+// and provides the Reply sink so the Reply component's Send calls onSend.
+//
+// public enum FlintLibrary { public static let library: OpenUILibrary }
+// public enum FlintTheme { ... colors, type, spacing, motion }

@@ -1,0 +1,599 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00280BA40DB2B078EC6B553B /* FlintMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9A8038DA152C54E891733C69 /* FlintMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4B61886101EF7E393F3FB846 /* MessagesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2FE88B3DCC162490031823 /* MessagesViewController.swift */; };
+		6ABE4A0434CA0738F4218957 /* FlintKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6EB94303DCA48DDAED1FA96E /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = A7264A5FCD6F53ED11AC8208 /* FlintKit */; };
+		8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49346EA2038D583E87C32E2D /* FlintApp.swift */; };
+		C5E04041B47F47C1097074E5 /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0DFB4C3B519F8764301A904F /* FlintKit */; };
+		D82C36143FDF0BE4C66CD75C /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */; };
+		E0389B0E68C3418246BCEFBD /* FlintKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1FF158D04A55EBBA3268D5C1 /* FlintKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2E9D233A98E8573620024993 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FB4A80B97536C63EDB86BDC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C5F20AAAB7E7D7BEE46E4AD7;
+			remoteInfo = FlintMessages;
+		};
+		3DB46740CA93C955913D084F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FB4A80B97536C63EDB86BDC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3D97D1503F40D0B210EAB1A7;
+			remoteInfo = FlintKeyboard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0D7B8A2E611D98C854AB65A4 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				6ABE4A0434CA0738F4218957 /* FlintKeyboard.appex in Embed Foundation Extensions */,
+				00280BA40DB2B078EC6B553B /* FlintMessages.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		27A03FE61351781FF2B0E1ED /* Flint.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Flint.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		49346EA2038D583E87C32E2D /* FlintApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlintApp.swift; sourceTree = "<group>"; };
+		616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		96FEFE3F434B7945C4B91198 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		9A8038DA152C54E891733C69 /* FlintMessages.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintMessages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		CE2FE88B3DCC162490031823 /* MessagesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViewController.swift; sourceTree = "<group>"; };
+		DEEE17DC935C77F3B74CCA1B /* FlintKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FlintKit; path = Packages/FlintKit; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		395B97ED5CC70E7A79895F02 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E0389B0E68C3418246BCEFBD /* FlintKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		78207B3E60F4E2DD1A55A2CC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C5E04041B47F47C1097074E5 /* FlintKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F186565C25FA59DF0CD6AE74 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6EB94303DCA48DDAED1FA96E /* FlintKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A3E76599CCED446DCF6D429B = {
+			isa = PBXGroup;
+			children = (
+				DA69FA198619FB6F73BFC723 /* App */,
+				C41EAB281313544485B1A6ED /* Config */,
+				BDAE3C3EA606A641DC0F6B59 /* Keyboard */,
+				F643E95F33CE77CC2E81E56E /* Messages */,
+				F8D818F84A19D0A0688F6A90 /* Packages */,
+				C7064AF918D959AD365ED143 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BDAE3C3EA606A641DC0F6B59 /* Keyboard */ = {
+			isa = PBXGroup;
+			children = (
+				CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */,
+			);
+			path = Keyboard;
+			sourceTree = "<group>";
+		};
+		C41EAB281313544485B1A6ED /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				96FEFE3F434B7945C4B91198 /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		C7064AF918D959AD365ED143 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				27A03FE61351781FF2B0E1ED /* Flint.app */,
+				616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */,
+				9A8038DA152C54E891733C69 /* FlintMessages.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DA69FA198619FB6F73BFC723 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				49346EA2038D583E87C32E2D /* FlintApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		F643E95F33CE77CC2E81E56E /* Messages */ = {
+			isa = PBXGroup;
+			children = (
+				CE2FE88B3DCC162490031823 /* MessagesViewController.swift */,
+			);
+			path = Messages;
+			sourceTree = "<group>";
+		};
+		F8D818F84A19D0A0688F6A90 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				DEEE17DC935C77F3B74CCA1B /* FlintKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3D97D1503F40D0B210EAB1A7 /* FlintKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 33047785DF93237B05B5CADF /* Build configuration list for PBXNativeTarget "FlintKeyboard" */;
+			buildPhases = (
+				8DEFF21ED812D14CDCCB281B /* Sources */,
+				F186565C25FA59DF0CD6AE74 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlintKeyboard;
+			packageProductDependencies = (
+				A7264A5FCD6F53ED11AC8208 /* FlintKit */,
+			);
+			productName = FlintKeyboard;
+			productReference = 616E21EF0EB2BE66D9680B4B /* FlintKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C5F20AAAB7E7D7BEE46E4AD7 /* FlintMessages */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D98B2672716746DCBD228449 /* Build configuration list for PBXNativeTarget "FlintMessages" */;
+			buildPhases = (
+				AE1F7FE7188FA49474C237DA /* Sources */,
+				78207B3E60F4E2DD1A55A2CC /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlintMessages;
+			packageProductDependencies = (
+				0DFB4C3B519F8764301A904F /* FlintKit */,
+			);
+			productName = FlintMessages;
+			productReference = 9A8038DA152C54E891733C69 /* FlintMessages.appex */;
+			productType = "com.apple.product-type.app-extension.messages";
+		};
+		FCBF8911DD76CDFEB024468F /* Flint */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A9B0C2882E997553A7DC288 /* Build configuration list for PBXNativeTarget "Flint" */;
+			buildPhases = (
+				D9AE8212788500131A76AC6F /* Sources */,
+				395B97ED5CC70E7A79895F02 /* Frameworks */,
+				0D7B8A2E611D98C854AB65A4 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				017A414A04BB0A79B2EEA4B4 /* PBXTargetDependency */,
+				2312B8A2CC598DD21623691E /* PBXTargetDependency */,
+			);
+			name = Flint;
+			packageProductDependencies = (
+				1FF158D04A55EBBA3268D5C1 /* FlintKit */,
+			);
+			productName = Flint;
+			productReference = 27A03FE61351781FF2B0E1ED /* Flint.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5FB4A80B97536C63EDB86BDC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					3D97D1503F40D0B210EAB1A7 = {
+						DevelopmentTeam = P62B65A837;
+						ProvisioningStyle = Automatic;
+					};
+					C5F20AAAB7E7D7BEE46E4AD7 = {
+						DevelopmentTeam = P62B65A837;
+						ProvisioningStyle = Automatic;
+					};
+					FCBF8911DD76CDFEB024468F = {
+						DevelopmentTeam = P62B65A837;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 365D98C0A9E92BE879BB433D /* Build configuration list for PBXProject "Flint" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A3E76599CCED446DCF6D429B;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				CFD13149147920FB29218BFE /* XCLocalSwiftPackageReference "Packages/FlintKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C7064AF918D959AD365ED143 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FCBF8911DD76CDFEB024468F /* Flint */,
+				3D97D1503F40D0B210EAB1A7 /* FlintKeyboard */,
+				C5F20AAAB7E7D7BEE46E4AD7 /* FlintMessages */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		8DEFF21ED812D14CDCCB281B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D82C36143FDF0BE4C66CD75C /* KeyboardViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AE1F7FE7188FA49474C237DA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4B61886101EF7E393F3FB846 /* MessagesViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D9AE8212788500131A76AC6F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D027D2DC08227B4CBE961CD /* FlintApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		017A414A04BB0A79B2EEA4B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3D97D1503F40D0B210EAB1A7 /* FlintKeyboard */;
+			targetProxy = 3DB46740CA93C955913D084F /* PBXContainerItemProxy */;
+		};
+		2312B8A2CC598DD21623691E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C5F20AAAB7E7D7BEE46E4AD7 /* FlintMessages */;
+			targetProxy = 2E9D233A98E8573620024993 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1E03BB7E72CECF69A9763D74 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Flint.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		36867535579AE88CBE2E5324 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Keyboard.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint.keyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4D35270D58EB2D5662E828AA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_ENTITLEMENTS = Config/Messages.entitlements;
+				INFOPLIST_FILE = "Config/Messages-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint.messages;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		6A1EAF22F8359C9178FF97B1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 96FEFE3F434B7945C4B91198 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = P62B65A837;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7EC338BD8D5C9FB52D8641DC /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 96FEFE3F434B7945C4B91198 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = P62B65A837;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AAF2F512AFC8777309FC0E7B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_ENTITLEMENTS = Config/Messages.entitlements;
+				INFOPLIST_FILE = "Config/Messages-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint.messages;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E6E284D53B07212A64DCA935 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Keyboard.entitlements;
+				INFOPLIST_FILE = "Config/Keyboard-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint.keyboard;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E70D7193D057630958DC1E52 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Flint.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.aniruddhdubge.flint;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		33047785DF93237B05B5CADF /* Build configuration list for PBXNativeTarget "FlintKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				36867535579AE88CBE2E5324 /* Debug */,
+				E6E284D53B07212A64DCA935 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		365D98C0A9E92BE879BB433D /* Build configuration list for PBXProject "Flint" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6A1EAF22F8359C9178FF97B1 /* Debug */,
+				7EC338BD8D5C9FB52D8641DC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4A9B0C2882E997553A7DC288 /* Build configuration list for PBXNativeTarget "Flint" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E03BB7E72CECF69A9763D74 /* Debug */,
+				E70D7193D057630958DC1E52 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D98B2672716746DCBD228449 /* Build configuration list for PBXNativeTarget "FlintMessages" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AAF2F512AFC8777309FC0E7B /* Debug */,
+				4D35270D58EB2D5662E828AA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		CFD13149147920FB29218BFE /* XCLocalSwiftPackageReference "Packages/FlintKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FlintKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0DFB4C3B519F8764301A904F /* FlintKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlintKit;
+		};
+		1FF158D04A55EBBA3268D5C1 /* FlintKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlintKit;
+		};
+		A7264A5FCD6F53ED11AC8208 /* FlintKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlintKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5FB4A80B97536C63EDB86BDC /* Project object */;
+}

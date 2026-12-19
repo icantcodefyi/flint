@@ -1,0 +1,44 @@
+import Foundation
+import Observation
+import OpenUI
+
+/// One Flint conversation: ask, stream a screen, follow up. Owned by the Engine module.
+@MainActor @Observable
+public final class FlintSession {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case thinking          // request sent, nothing streamed yet
+        case streaming         // OpenUI Lang arriving
+        case done
+        case failed(String)    // human-readable, already written for the user
+    }
+
+    /// OpenUI Lang so far for the current screen.
+    public internal(set) var program: String = ""
+    public internal(set) var phase: Phase = .idle
+    /// State of the current screen (two-way bound into OpenUIView).
+    public var state = OpenUIState([:])
+    /// The latest reply text composed by the screen's Reply component (live as the user taps).
+    public var replyText: String = ""
+    /// The request that produced the current screen.
+    public internal(set) var request: String = ""
+    public internal(set) var context: FlintContext?
+
+    public var isStreaming: Bool { phase == .thinking || phase == .streaming }
+
+    let engine: FlintEngine
+
+    public init(engine: FlintEngine = .live()) { self.engine = engine }
+
+    /// Start a new screen for `request`. Cancels any screen in flight.
+    public func ask(_ request: String, context: FlintContext) { engineAsk(request, context: context) }
+
+    /// A follow-up from the screen itself (an @ToAssistant action) or the user typing a refinement.
+    public func followUp(_ message: String) { engineFollowUp(message) }
+
+    public func cancel() { engineCancel() }
+    public func reset() { engineReset() }
+
+    /// Restore a received card (iMessage recipient).
+    public func open(_ card: FlintCard) { engineOpen(card) }
+}
