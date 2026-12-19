@@ -1,204 +1,248 @@
 {
   "chunks" : [
     {
-      "ms" : 846,
+      "ms" : 2596,
       "text" : "root"
     },
     {
-      "ms" : 1062,
+      "ms" : 2697,
       "text" : " = Screen(\"Movie"
     },
     {
-      "ms" : 1062,
-      "text" : " t"
+      "ms" : 2735,
+      "text" : " tonight\", [r"
     },
     {
-      "ms" : 1062,
-      "text" : "onight\", [rail, po"
+      "ms" : 2784,
+      "text" : "ail, poll, tim"
     },
     {
-      "ms" : 1097,
-      "text" : "ll, time"
+      "ms" : 2833,
+      "text" : "eP"
     },
     {
-      "ms" : 1124,
-      "text" : ", reply], \"Something"
+      "ms" : 2880,
+      "text" : "ick"
     },
     {
-      "ms" : 1171,
-      "text" : " funny\")\n$vote ="
+      "ms" : 2932,
+      "text" : ", nudges, reply])"
     },
     {
-      "ms" : 1222,
-      "text" : " \"\"\n$time = \"9"
+      "ms" : 2982,
+      "text" : "\nmov"
     },
     {
-      "ms" : 1272,
-      "text" : ":30 PM\"\nmov"
-    },
-    {
-      "ms" : 1323,
+      "ms" : 3034,
       "text" : "ies = Query(\"monid_"
     },
     {
-      "ms" : 1374,
+      "ms" : 3084,
       "text" : "run\", {provider: \"lit"
     },
     {
-      "ms" : 1423,
+      "ms" : 3134,
       "text" : "escrape\", endpoint"
     },
     {
-      "ms" : 1477,
+      "ms" : 3184,
       "text" : ": \"/google-play/mov"
     },
     {
-      "ms" : 1523,
+      "ms" : 3236,
       "text" : "ies\", input: {queryPar"
     },
     {
-      "ms" : 1574,
+      "ms" : 3286,
       "text" : "ams: {q: \"romant"
     },
     {
-      "ms" : 1625,
+      "ms" : 3336,
       "text" : "ic comedy\", gl:"
     },
     {
-      "ms" : 1674,
+      "ms" : 3385,
       "text" : " \"us\", hl: \"en"
     },
     {
-      "ms" : 1724,
+      "ms" : 3435,
       "text" : "\"}}}, {rows"
     },
     {
-      "ms" : 1774,
+      "ms" : 3486,
       "text" : ": [], count: 0})"
     },
     {
-      "ms" : 1825,
-      "text" : "\nrail = OptionR"
+      "ms" : 3536,
+      "text" : "\n$vote = \"\""
     },
     {
-      "ms" : 1873,
-      "text" : "ail(@Each(movies"
+      "ms" : 3586,
+      "text" : "\n$time = \"9:30\""
     },
     {
-      "ms" : 1924,
-      "text" : ".rows, \"m\", {"
+      "ms" : 3637,
+      "text" : "\nr"
     },
     {
-      "ms" : 1975,
-      "text" : "title: m.title, image"
+      "ms" : 3686,
+      "text" : "ail = OptionRail("
     },
     {
-      "ms" : 2023,
-      "text" : "Url: m.thum"
+      "ms" : 3736,
+      "text" : "@Each(movies.r"
     },
     {
-      "ms" : 2075,
-      "text" : "bnail, rating: m"
+      "ms" : 3786,
+      "text" : "ows, \"m\", {title:"
     },
     {
-      "ms" : 2125,
-      "text" : ".rating}), $vote"
+      "ms" : 3837,
+      "text" : " m.title, imageUr"
     },
     {
-      "ms" : 2192,
-      "text" : ")\npoll = Poll"
+      "ms" : 3886,
+      "text" : "l: m.thumbn"
     },
     {
-      "ms" : 2227,
-      "text" : "(@Each(movies."
+      "ms" : 3937,
+      "text" : "ail, rating: m.r"
     },
     {
-      "ms" : 2294,
-      "text" : "rows, \"m\", {label"
+      "ms" : 3987,
+      "text" : "ating}), $vote)"
     },
     {
-      "ms" : 2326,
-      "text" : ": m.title, detail:"
+      "ms" : 4037,
+      "text" : "\npoll = Poll(@"
     },
     {
-      "ms" : 2401,
-      "text" : " m.category}), $vote"
+      "ms" : 4088,
+      "text" : "Each(movies.rows"
     },
     {
-      "ms" : 2444,
-      "text" : ", \"Which one?\")"
+      "ms" : 4137,
+      "text" : ", \"m\", {label: m"
     },
     {
-      "ms" : 2475,
-      "text" : "\ntime = TimePicker("
+      "ms" : 4188,
+      "text" : ".title, detail: m."
     },
     {
-      "ms" : 2528,
-      "text" : "[\"9:00 P"
+      "ms" : 4236,
+      "text" : "category}), $vote, \""
     },
     {
-      "ms" : 2564,
-      "text" : "M\", \"9:30"
+      "ms" : 4286,
+      "text" : "Which one?\")\ntimeP"
     },
     {
-      "ms" : 2610,
-      "text" : " PM\", \"10"
+      "ms" : 4337,
+      "text" : "ick = TimePicker("
     },
     {
-      "ms" : 2660,
-      "text" : ":00 PM\"],"
+      "ms" : 4389,
+      "text" : "[\"9:00\", \"9:"
     },
     {
-      "ms" : 2712,
-      "text" : " $time, \"Start at"
+      "ms" : 4436,
+      "text" : "30\", \"10:00\"],"
     },
     {
-      "ms" : 2764,
-      "text" : "\", true)\nreply ="
+      "ms" : 4486,
+      "text" : " $time, \"Start"
     },
     {
-      "ms" : 2815,
-      "text" : " Reply(\"Movie"
+      "ms" : 4537,
+      "text" : " at"
     },
     {
-      "ms" : 2867,
-      "text" : " tonight? Something fun"
+      "ms" : 4587,
+      "text" : "\", true)\np"
     },
     {
-      "ms" : 2918,
-      "text" : "ny — \" + ($v"
+      "ms" : 4637,
+      "text" : "ick = $vote == \"\""
     },
     {
-      "ms" : 2970,
-      "text" : "ote == \"\" ? \""
+      "ms" : 4687,
+      "text" : " ? null : @First(@"
     },
     {
-      "ms" : 3022,
-      "text" : "vote on a pick\""
+      "ms" : 4736,
+      "text" : "Filter(movies.r"
     },
     {
-      "ms" : 3073,
-      "text" : " : $vote) + \""
+      "ms" : 4787,
+      "text" : "ows, \"title\", \"==\","
     },
     {
-      "ms" : 3122,
-      "text" : " at \" + $time +"
+      "ms" : 4837,
+      "text" : " $vote))\nnudges"
     },
     {
-      "ms" : 3169,
-      "text" : " \"?\", \"Send"
+      "ms" : 4887,
+      "text" : " = Nudges([\""
     },
     {
-      "ms" : 3225,
-      "text" : "\", \"Movie night\","
+      "ms" : 4937,
+      "text" : "Action"
     },
     {
-      "ms" : 3275,
-      "text" : " $time)"
+      "ms" : 4987,
+      "text" : " comedy\", \"Anim"
+    },
+    {
+      "ms" : 5087,
+      "text" : "ated\", \"Later\"])"
+    },
+    {
+      "ms" : 5088,
+      "text" : "\nreply = Reply(p"
+    },
+    {
+      "ms" : 5173,
+      "text" : "ick ? \"movie ton"
+    },
+    {
+      "ms" : 5187,
+      "text" : "ight? something funny, \" +"
+    },
+    {
+      "ms" : 5248,
+      "text" : " pick.lower_title +"
+    },
+    {
+      "ms" : 5286,
+      "text" : " \" at \" + $time + \""
+    },
+    {
+      "ms" : 5336,
+      "text" : "?"
+    },
+    {
+      "ms" : 5386,
+      "text" : "\" : \"movie tonight"
+    },
+    {
+      "ms" : 5438,
+      "text" : "? something funny at"
+    },
+    {
+      "ms" : 5486,
+      "text" : " \" + $time + \", v"
+    },
+    {
+      "ms" : 5536,
+      "text" : "ote below"
+    },
+    {
+      "ms" : 5587,
+      "text" : "\")"
     }
   ],
   "request" : "movie tonight? something funny",
   "tools" : {
-    "monid_run:{\"endpoint\":\"/google-play/movies\",\"input\":{\"queryParams\":{\"gl\":\"us\",\"hl\":\"en\",\"q\":\"romantic comedy\"}},\"provider\":\"litescrape\"}" : "{\"cached\":false,\"cost\":\"$0.00015\",\"costUsd\":0.00014999999999999999,\"count\":3,\"endpoint\":\"/google-play/movies\",\"estimate\":0.00014999999999999999,\"ms\":5283,\"provider\":\"litescrape\",\"rows\":[{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Romantic_Comedy?id=JLJQgjKRGlc.P\",\"rating\":5,\"thumbnail\":\"https://play-lh.googleusercontent.com/IwlO632VfkEu-y_TLi_HjiF_sGppz9L777k4M1hmT4vRCpenP8vTwx3TVWJjVa9BwRy-ISifnFKGBbo5sHs\",\"title\":\"Romantic Comedy\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Love_Rosie?id=RPEoduX39XM\",\"rating\":4.5548387000000004,\"thumbnail\":\"https://play-lh.googleusercontent.com/pOgI7UEU4OnHZR4q1ISAZNa57QUd7GUTZ3j9ttD3t5pSL3-NBgEikocWCdZYLfn2MHgi\",\"title\":\"Love, Rosie\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Murphy_s_Romance?id=pboomH3ghGw\",\"rating\":4.2968035000000002,\"thumbnail\":\"https://play-lh.googleusercontent.com/jy2GwJj6KHHg1LZyP4Bai-eoPa7MmFcdJvWLIp83DX1MFLRFkK_nodR1NpQLsIuIQa1b\",\"title\":\"Murphy's Romance\"}],\"status\":\"COMPLETED\"}"
+    "monid_run:{\"endpoint\":\"/google-play/movies\",\"input\":{\"queryParams\":{\"gl\":\"us\",\"hl\":\"en\",\"q\":\"romantic comedy\"}},\"provider\":\"litescrape\"}" : "{\"cached\":false,\"cost\":\"$0.00015\",\"costUsd\":0.00014999999999999999,\"count\":3,\"endpoint\":\"/google-play/movies\",\"estimate\":0.00014999999999999999,\"ms\":5337,\"provider\":\"litescrape\",\"rows\":[{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Romantic_Comedy?id=JLJQgjKRGlc.P\",\"lower_title\":\"romantic comedy\",\"rating\":5,\"thumbnail\":\"https://play-lh.googleusercontent.com/IwlO632VfkEu-y_TLi_HjiF_sGppz9L777k4M1hmT4vRCpenP8vTwx3TVWJjVa9BwRy-ISifnFKGBbo5sHs\",\"title\":\"Romantic Comedy\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Love_Rosie?id=RPEoduX39XM\",\"lower_title\":\"love, rosie\",\"rating\":4.5548387000000004,\"thumbnail\":\"https://play-lh.googleusercontent.com/pOgI7UEU4OnHZR4q1ISAZNa57QUd7GUTZ3j9ttD3t5pSL3-NBgEikocWCdZYLfn2MHgi\",\"title\":\"Love, Rosie\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Murphy_s_Romance?id=pboomH3ghGw\",\"lower_title\":\"murphy's romance\",\"rating\":4.2968035000000002,\"thumbnail\":\"https://play-lh.googleusercontent.com/jy2GwJj6KHHg1LZyP4Bai-eoPa7MmFcdJvWLIp83DX1MFLRFkK_nodR1NpQLsIuIQa1b\",\"title\":\"Murphy's Romance\"}],\"status\":\"COMPLETED\"}"
   }
 }

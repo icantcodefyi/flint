@@ -16,6 +16,9 @@ public enum FlintTheme {
     /// Subtle accent fill for selected chips and active highlights.
     public static let accentSoft = accent.opacity(0.13)
 
+    /// Barely-there warm wash on selected cards so active state is immediately obvious in light and dark.
+    public static let accentWash = accent.opacity(0.055)
+
     /// Subtle accent hairline for selected cards.
     public static let accentStroke = accent.opacity(0.42)
 

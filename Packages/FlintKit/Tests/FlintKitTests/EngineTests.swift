@@ -104,6 +104,8 @@ struct EngineTests {
     }
 
     @Test func rowsAndReadOnly() throws {
+        #expect(MonidRows.weekday("2026-12-20") == "Sunday")
+        #expect(MonidRows.weekday("2026-02-30") == nil)
         let input: JSONObject = ["reviews": [["author": ["name": "Pat"], "tags": ["a", "b"],
             "detail": String(repeating: "a", count: 500), "rating": 4] as JSONObject]]
         let row = try #require(MonidRows.rows(input)?.first)
@@ -148,7 +150,7 @@ struct EngineTests {
 
 @Suite("Recorded screens")
 struct RecordedScreens {
-    @Test(arguments: ["dinner", "movie", "split", "airport"])
+    @Test(arguments: ["dinner", "movie", "split", "rain", "airport"])
     func rendersWithRecordedQueries(_ name: String) async throws {
         let library = try Library(json: LangText(FlintLibrary.library.specJSON), functions: [
             "FormatPrice": LibraryFunction { args in
@@ -162,6 +164,12 @@ struct RecordedScreens {
         ])
         let recording = try Recording.load(for: name)
         #expect(recording.chunks.map(\.ms) == recording.chunks.map(\.ms).sorted())
+        if name != "airport" {
+            let details = ScreenDetails(recording.program)
+            #expect((1...3).contains(details.nudges.count))
+            #expect(!recording.program.contains("@upi"))
+            #expect(try Recording.load(for: recording.request).program == recording.program)
+        }
         let result = library.parse(LangText(recording.program))
         #expect(result.meta.errors.isEmpty)
         #expect(!result.meta.incomplete && result.meta.unresolved.isEmpty)
@@ -195,18 +203,64 @@ struct RecordedScreens {
         }
 
         let initial = try reply(ctx)
+        if name == "dinner" {
+            var empty = ctx
+            empty.queryResults = [:]
+            let pending = try reply(empty)
+            #expect(!pending.contains("https://") && !pending.contains(" at "))
+        }
+        if name == "movie" {
+            let value = try #require(recording.tools.values.first)
+            let row = try #require(try OpenUIValue(json: value)[key: "rows"]?.arrayValue?.first)
+            let title = try #require(row[key: "title"]?.stringValue)
+            _ = store.set("$vote", .string(title))
+            ctx.state = store.snapshot
+            let voted = try reply(ctx)
+            #expect(voted.contains(title.lowercased()))
+        }
         if name == "split" {
-            #expect(initial.contains("Sam ₹3,514"))
+            #expect(initial == "₹5,257 each, sam ₹2,629")
             let variable = try #require(store.snapshot.keys.first { store.snapshot[$0]?[key: "Sam"] != nil })
-            _ = store.set(variable, .object(["Sam": .number(1)]))
+            _ = store.set(variable, .object(["You": .number(2), "Riya": .number(2),
+                                             "Dev": .number(2), "Sam": .number(2)]))
         } else {
-            let time = try #require(store.snapshot.keys.first { store.snapshot[$0]?.stringValue?.contains(":") == true })
+            let time = try #require(store.snapshot.keys.first { $0 == "$time" || store.snapshot[$0]?.stringValue?.contains(":") == true })
             _ = store.set(time, .string("11:45"))
         }
         ctx.state = store.snapshot
         let updated = try reply(ctx)
         #expect(initial != updated)
-        if name == "dinner" { #expect(initial.contains("https://")) }
+        if name == "split" { #expect(updated.contains("₹4,600")) }
+        if name == "rain" {
+            #expect(initial.contains("%") && !initial.contains("undefined"))
+            #expect(initial.contains("sunday"))
+            let data = try #require(recording.tools.values.first)
+            let rows = try #require(try OpenUIValue(json: data)[key: "rows"]?.arrayValue)
+            for row in rows {
+                let day = try #require(row[key: "weekday"]?.stringValue)
+                let rain = try #require(row[key: "precipitation_chance"]?.displayString)
+                _ = store.set("$day", .string(day))
+                ctx.state = store.snapshot
+                let message = try reply(ctx)
+                #expect(message.contains(day.lowercased()) && message.contains(rain + "%"))
+            }
+        }
+        if name == "dinner" {
+            let data = try #require(recording.tools.values.first)
+            let rows = try #require(try OpenUIValue(json: data)[key: "rows"]?.arrayValue)
+            for row in rows {
+                let place = try #require(row[key: "name"]?.stringValue)
+                let url = try #require(row[key: "url"]?.stringValue)
+                _ = store.set("$place", .string(place))
+                ctx.state = store.snapshot
+                let message = try reply(ctx)
+                #expect(message.hasSuffix(url) && message.contains(place.lowercased()))
+                #expect(!message.contains("₹") && message.count <= 200)
+                let prose = String(message.dropLast(url.count))
+                #expect(prose == prose.lowercased())
+                #expect(prose.filter(ReplyTone.isEmoji).isEmpty)
+            }
+        }
     }
 
     @MainActor @Test func bundledSession() async throws {

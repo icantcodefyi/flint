@@ -1,155 +1,151 @@
 {
   "chunks" : [
     {
-      "ms" : 909,
-      "text" : "root = Screen(\"Go"
+      "ms" : 1702,
+      "text" : "root = Screen(\"Vill"
     },
     {
-      "ms" : 1130,
-      "text" : "a trip split\", [split,"
+      "ms" : 1992,
+      "text" : "a split\", [split"
     },
     {
-      "ms" : 1130,
-      "text" : " upi, reply], \"All"
+      "ms" : 1992,
+      "text" : ", nudges, reply])"
     },
     {
-      "ms" : 1130,
-      "text" : " costs split by days\")\n$"
+      "ms" : 1992,
+      "text" : "\n$shares = {You:"
     },
     {
-      "ms" : 1130,
-      "text" : "shares = {\""
+      "ms" : 1992,
+      "text" : " 2, Riya: "
     },
     {
-      "ms" : 1155,
-      "text" : "Me\": 2, \"A"
+      "ms" : 1992,
+      "text" : "2, Dev: 2"
     },
     {
-      "ms" : 1207,
-      "text" : "\": 2, \"B\": "
+      "ms" : 2001,
+      "text" : ", Sam: 1}"
     },
     {
-      "ms" : 1256,
-      "text" : "2, \"Sam\": "
-    },
-    {
-      "ms" : 1306,
-      "text" : "1}\n$upi = true"
-    },
-    {
-      "ms" : 1357,
+      "ms" : 2046,
       "text" : "\nsplit = Split([{label"
     },
     {
-      "ms" : 1407,
-      "text" : ": \"Stays\", amount"
+      "ms" : 2097,
+      "text" : ": \"Villa,"
     },
     {
-      "ms" : 1457,
-      "text" : ": 18400}, {label"
+      "ms" : 2146,
+      "text" : " 2 nights\", amount"
     },
     {
-      "ms" : 1513,
-      "text" : ": \"Fuel\", am"
+      "ms" : 2196,
+      "text" : ": 18400}], [\""
     },
     {
-      "ms" : 1565,
-      "text" : "ount: 6200}], "
+      "ms" : 2246,
+      "text" : "You\", \"Riya\", \""
     },
     {
-      "ms" : 1608,
-      "text" : "[\"Me\", \"A\", \""
+      "ms" : 2296,
+      "text" : "Dev\", \"Sam"
     },
     {
-      "ms" : 1657,
-      "text" : "B\", \"Sam\"],"
+      "ms" : 2346,
+      "text" : "\"], $shares, \""
     },
     {
-      "ms" : 1707,
-      "text" : " $shares, \"₹\","
+      "ms" : 2401,
+      "text" : "₹\", \"night\")\nfull ="
     },
     {
-      "ms" : 1757,
-      "text" : " \"days\")\nupi ="
+      "ms" : 2447,
+      "text" : " @Round(18400 *"
     },
     {
-      "ms" : 1809,
-      "text" : " Toggle(\"Include UP"
-    },
-    {
-      "ms" : 1858,
-      "text" : "I request\", $upi, \""
-    },
-    {
-      "ms" : 1907,
-      "text" : "Ask to"
-    },
-    {
-      "ms" : 1956,
-      "text" : " pay my UPI\")"
-    },
-    {
-      "ms" : 2007,
-      "text" : "\nreply = Reply(\""
-    },
-    {
-      "ms" : 2057,
-      "text" : "Goa trip, total"
-    },
-    {
-      "ms" : 2105,
-      "text" : " "
-    },
-    {
-      "ms" : 2154,
-      "text" : "₹24,600 (split"
-    },
-    {
-      "ms" : 2204,
-      "text" : " by days): \" + @Spl"
-    },
-    {
-      "ms" : 2254,
-      "text" : "itSummary(24600,"
-    },
-    {
-      "ms" : 2304,
-      "text" : " $shares, \"₹\")"
-    },
-    {
-      "ms" : 2355,
-      "text" : " + ($upi ? "
-    },
-    {
-      "ms" : 2404,
-      "text" : "\". Please UPI me your"
-    },
-    {
-      "ms" : 2458,
-      "text" : " share.\" : \".\"), \""
-    },
-    {
-      "ms" : 2505,
-      "text" : "Insert\", \"Goa tr"
+      "ms" : 2504,
+      "text" : " 2 / 7)"
     },
     {
       "ms" : 2554,
-      "text" : "ip split\", \""
+      "text" : "\noriginal = $shares.You =="
     },
     {
-      "ms" : 2603,
-      "text" : "₹24,"
+      "ms" : 2604,
+      "text" : " 2 && $shares."
     },
     {
-      "ms" : 2654,
-      "text" : "600 · "
+      "ms" : 2652,
+      "text" : "Riya == 2 &&"
     },
     {
-      "ms" : 2706,
-      "text" : "4 people\")"
+      "ms" : 2708,
+      "text" : " $shares.Dev =="
+    },
+    {
+      "ms" : 2756,
+      "text" : " 2 && $shares."
+    },
+    {
+      "ms" : 2797,
+      "text" : "Sam == 1\nn"
+    },
+    {
+      "ms" : 2849,
+      "text" : "udges = Nudges("
+    },
+    {
+      "ms" : 2920,
+      "text" : "[\"Split evenly\", \""
+    },
+    {
+      "ms" : 3003,
+      "text" : "Add food"
+    },
+    {
+      "ms" : 3003,
+      "text" : "\"])\nreply = Re"
+    },
+    {
+      "ms" : 3050,
+      "text" : "ply(original ? @Form"
+    },
+    {
+      "ms" : 3096,
+      "text" : "atPrice(full, \""
+    },
+    {
+      "ms" : 3147,
+      "text" : "₹\") + \" each, s"
+    },
+    {
+      "ms" : 3200,
+      "text" : "am \" + @FormatP"
+    },
+    {
+      "ms" : 3245,
+      "text" : "rice(18400 - "
+    },
+    {
+      "ms" : 3296,
+      "text" : "3 * full, \"₹"
+    },
+    {
+      "ms" : 3345,
+      "text" : "\") : @SplitSumm"
+    },
+    {
+      "ms" : 3397,
+      "text" : "ary(18400, $shares"
+    },
+    {
+      "ms" : 3447,
+      "text" : ", \"₹\"))"
     }
   ],
-  "request" : "split the goa trip: 18,400 for stays, 6,200 fuel, 4 of us, sam didn't come on day 2",
+  "request" : "what do i owe for the villa? 18,400 for 2 nights, 4 of us, sam left after night 1",
   "tools" : {
 
   }

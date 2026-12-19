@@ -7,21 +7,23 @@ import AppKit
 
 // MARK: - Responsive Press Style
 
-/// Instant pointer-down tactile scale (0.97), zero lag, respecting Reduce Motion.
+/// Instant pointer-down tactile feedback readable even in screen recordings, respecting Reduce Motion.
 public struct FlintPressButtonStyle: ButtonStyle {
-    var pressedScale: CGFloat = 0.97
+    var pressedScale: CGFloat = 0.965
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
-    public init(pressedScale: CGFloat = 0.97) {
+    public init(pressedScale: CGFloat = 0.965) {
         self.pressedScale = pressedScale
     }
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
-            .opacity(configuration.isPressed ? 0.88 : 1.0)
-            .animation(reduceMotion ? nil : FlintTheme.Motion.press, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.82 : 1.0)
+            .brightness(configuration.isPressed ? (colorScheme == .dark ? 0.055 : -0.035) : 0)
+            .animation(reduceMotion ? .easeOut(duration: 0.08) : .easeOut(duration: 0.10), value: configuration.isPressed)
     }
 }
 
@@ -38,7 +40,15 @@ struct FlintCardModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .padding(padding)
-            .background(FlintTheme.surface, in: shape)
+            .background {
+                ZStack {
+                    FlintTheme.surface
+                    if selected {
+                        FlintTheme.accentWash
+                    }
+                }
+                .clipShape(shape)
+            }
             .overlay {
                 shape.strokeBorder(
                     selected ? FlintTheme.accent : FlintTheme.separator.opacity(colorScheme == .dark ? 0.55 : 0.35),
@@ -46,7 +56,7 @@ struct FlintCardModifier: ViewModifier {
                 )
             }
             .shadow(
-                color: colorScheme == .dark ? .clear : Color.black.opacity(selected ? 0.06 : 0.035),
+                color: colorScheme == .dark ? .clear : Color.black.opacity(selected ? 0.065 : 0.03),
                 radius: selected ? 6 : 3,
                 x: 0,
                 y: selected ? 2 : 1
@@ -66,20 +76,24 @@ extension View {
 
 // MARK: - Streaming Reveal
 
-/// Gentle in-place reveal for streamed components (opacity + 0.97 scale, never scale(0)).
+/// Calm in-place reveal for streamed components: 6pt rise + fade, optional 80ms stagger, never scale(0).
 struct FlintStreamingRevealModifier: ViewModifier {
+    var staggerIndex: Int = 0
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .opacity(appeared ? 1 : 0)
-            .scaleEffect(appeared || reduceMotion ? 1.0 : 0.97, anchor: .top)
+            .offset(y: (appeared || reduceMotion) ? 0 : 6)
             .onAppear {
                 if reduceMotion {
-                    appeared = true
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        appeared = true
+                    }
                 } else {
-                    withAnimation(FlintTheme.Motion.appear) {
+                    let delay = Double(min(max(0, staggerIndex), 6)) * 0.08
+                    withAnimation(.easeOut(duration: 0.22).delay(delay)) {
                         appeared = true
                     }
                 }
@@ -88,8 +102,8 @@ struct FlintStreamingRevealModifier: ViewModifier {
 }
 
 extension View {
-    func flintStreamingReveal() -> some View {
-        modifier(FlintStreamingRevealModifier())
+    func flintStreamingReveal(staggerIndex: Int = 0) -> some View {
+        modifier(FlintStreamingRevealModifier(staggerIndex: staggerIndex))
     }
 }
 

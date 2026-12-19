@@ -16,7 +16,8 @@ struct Recording: Codable, Sendable {
     static func load(for request: String, program: String? = nil) throws -> Recording {
         let scenarios = [
             ("dinner", ["dinner", "indiranagar", "restaurant"]),
-            ("split", ["split", "goa", "fuel", "stays"]),
+            ("split", ["split", "villa", "owe", "nights"]),
+            ("rain", ["rain", "football", "forecast", "weather"]),
             ("movie", ["movie", "film", "funny", "comedy"]),
             ("airport", ["airport", "pick me up", "landing", "flight"])
         ]
@@ -40,8 +41,22 @@ struct Recording: Codable, Sendable {
 
 struct RecordedTools: OpenUIToolProvider {
     let tools: [String: String]
+    var observer: ToolObserver? = nil
+    var timed = false
     func call(_ name: String, arguments: OpenUIValue) async throws -> OpenUIValue {
-        guard let json = try tools[toolID(name, arguments)] else { throw EngineFailure.replay }
-        return try OpenUIValue(json: json)
+        let token = UUID()
+        await observer?(.started(token, Lookup(name, arguments)))
+        do {
+            guard let json = try tools[toolID(name, arguments)] else { throw EngineFailure.replay }
+            let result = try OpenUIValue(json: json)
+            if timed, let ms = result[key: "ms"]?.numberValue, (0...120_000).contains(ms) {
+                try await Task.sleep(for: .milliseconds(Int(ms)))
+            }
+            await observer?(.finished(token, result))
+            return result
+        } catch {
+            await observer?(.finished(token, nil))
+            throw error
+        }
     }
 }

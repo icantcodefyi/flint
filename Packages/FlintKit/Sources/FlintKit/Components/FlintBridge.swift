@@ -1,25 +1,69 @@
 import OpenUI
 import SwiftUI
 
-/// Internal bridge installed by `FlintCanvas` so `Screen` and `Reply` sync reply text and trigger `onSend`.
+// MARK: - Public Cross-Lane Integration Types
+
+/// External poll state provided by the Messages surface so `Poll` renders live multi-participant tallies,
+/// "2 of 3 voted", `You` marker, sender `Lock` action, and locked plan view without inventing any votes.
+public struct FlintPollContext: Sendable, Equatable {
+    /// Vote counts per option label cast by OTHER participants (excluding the local user's current `$vote`).
+    public var otherVotesByOption: [String: Int]
+    /// Total expected participants in the thread (for "2 of 3 voted"). Nil shows "2 voted".
+    public var participantCount: Int?
+    /// True when the local user is the sender who can lock the poll.
+    public var canLock: Bool
+    /// Winning choice once locked externally (e.g. from the received message card).
+    public var lockedChoice: String?
+
+    public init(
+        otherVotesByOption: [String: Int] = [:],
+        participantCount: Int? = nil,
+        canLock: Bool = false,
+        lockedChoice: String? = nil
+    ) {
+        self.otherVotesByOption = otherVotesByOption
+        self.participantCount = participantCount
+        self.canLock = canLock
+        self.lockedChoice = lockedChoice
+    }
+}
+
+/// Optional callback invoked when the sender taps `Lock <choice>` inside `Poll`.
+public struct FlintPollLockHandler: Sendable {
+    let perform: @MainActor @Sendable (String) -> Void
+    public init(_ perform: @escaping @MainActor @Sendable (String) -> Void) {
+        self.perform = perform
+    }
+}
+
+// MARK: - Internal Canvas Bridge
+
+/// Internal bridge installed by `FlintCanvas` so `Screen`, `Reply`, `Nudges`, `PlaceRail`, and `Poll`
+/// coordinate reply text syncing, Send/Done actions, nudge follow-ups, and external URL opening.
 @MainActor
 final class FlintCanvasBridge {
     private let onReplyChange: (String) -> Void
     private let onSendRequest: (_ text: String, _ title: String, _ subtitle: String?) -> Void
     private let onOpenExternalURL: (URL) -> Void
+    private let onNudgeRequest: (String) -> Void
 
     private(set) var screenTitle: String = "Flint"
     private(set) var screenSubtitle: String?
+    var surface: FlintSurface = .app
+    var contextPlace: String?
+    var isQueryLoading: Bool = false
     private var lastSyncedReply: String?
 
     init(
         onReplyChange: @escaping (String) -> Void,
         onSendRequest: @escaping (_ text: String, _ title: String, _ subtitle: String?) -> Void,
-        onOpenExternalURL: @escaping (URL) -> Void
+        onOpenExternalURL: @escaping (URL) -> Void,
+        onNudgeRequest: @escaping (String) -> Void
     ) {
         self.onReplyChange = onReplyChange
         self.onSendRequest = onSendRequest
         self.onOpenExternalURL = onOpenExternalURL
+        self.onNudgeRequest = onNudgeRequest
     }
 
     func updateScreen(title: String, subtitle: String?) {
@@ -33,12 +77,22 @@ final class FlintCanvasBridge {
         onReplyChange(text)
     }
 
+    func resetLastSyncedReply() {
+        lastSyncedReply = nil
+    }
+
     func send(text: String, cardTitle: String?, cardSubtitle: String?) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let title = (cardTitle?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? screenTitle
         let subtitle = cardSubtitle ?? screenSubtitle
         onSendRequest(trimmed, title, subtitle)
+    }
+
+    func triggerNudge(_ option: String) {
+        let trimmed = option.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onNudgeRequest(trimmed)
     }
 
     func openURL(_ url: URL) {
@@ -52,6 +106,8 @@ struct FlintPlaceRailContext {
     let select: @MainActor (String) -> Void
 }
 
+// MARK: - Environment Keys
+
 private struct FlintCanvasBridgeKey: EnvironmentKey {
     static let defaultValue: FlintCanvasBridge? = nil
 }
@@ -62,6 +118,30 @@ private struct FlintPlaceRailContextKey: EnvironmentKey {
 
 private struct FlintInsidePinnedDockKey: EnvironmentKey {
     static let defaultValue: Bool = false
+}
+
+private struct FlintQueryLoadingKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct FlintStrikeProgressKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+private struct FlintReplyMirroredLiveKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct FlintHideStatusLineKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct FlintPollContextKey: EnvironmentKey {
+    static let defaultValue: FlintPollContext? = nil
+}
+
+private struct FlintPollLockHandlerKey: EnvironmentKey {
+    static let defaultValue: FlintPollLockHandler? = nil
 }
 
 extension EnvironmentValues {
@@ -78,5 +158,67 @@ extension EnvironmentValues {
     var flintInsidePinnedDock: Bool {
         get { self[FlintInsidePinnedDockKey.self] }
         set { self[FlintInsidePinnedDockKey.self] = newValue }
+    }
+
+    var flintQueryLoading: Bool {
+        get { self[FlintQueryLoadingKey.self] }
+        set { self[FlintQueryLoadingKey.self] = newValue }
+    }
+
+    public var flintStrikeProgress: CGFloat? {
+        get { self[FlintStrikeProgressKey.self] }
+        set { self[FlintStrikeProgressKey.self] = newValue }
+    }
+
+    public var flintReplyMirroredLive: Bool {
+        get { self[FlintReplyMirroredLiveKey.self] }
+        set { self[FlintReplyMirroredLiveKey.self] = newValue }
+    }
+
+    public var flintHideStatusLine: Bool {
+        get { self[FlintHideStatusLineKey.self] }
+        set { self[FlintHideStatusLineKey.self] = newValue }
+    }
+
+    public var flintPollContext: FlintPollContext? {
+        get { self[FlintPollContextKey.self] }
+        set { self[FlintPollContextKey.self] = newValue }
+    }
+
+    public var flintPollLockHandler: FlintPollLockHandler? {
+        get { self[FlintPollLockHandlerKey.self] }
+        set { self[FlintPollLockHandlerKey.self] = newValue }
+    }
+}
+
+// MARK: - Public View Modifiers
+
+public extension View {
+    /// Drives the top 2pt Flint-orange strike hairline hand-off from the keyboard (0...1).
+    /// Pass `nil` to let `FlintCanvas` manage streaming progress and retraction automatically.
+    func flintStrikeProgress(_ progress: CGFloat?) -> some View {
+        environment(\.flintStrikeProgress, progress)
+    }
+
+    /// Tells `Reply` on the keyboard surface that text is already live-mirrored into the host field,
+    /// switching its primary button from `Insert` to `Done`.
+    func flintReplyMirroredLive(_ isMirrored: Bool) -> some View {
+        environment(\.flintReplyMirroredLive, isMirrored)
+    }
+
+    /// Hides the canvas's internal quiet status header when the host surface (e.g. Keyboard top bar)
+    /// already displays `session.statusLine`.
+    func flintHideStatusLine(_ hidden: Bool) -> some View {
+        environment(\.flintHideStatusLine, hidden)
+    }
+
+    /// Injects live multi-participant vote state and lock permissions for `Poll` (used by Messages).
+    func flintPollContext(_ context: FlintPollContext?) -> some View {
+        environment(\.flintPollContext, context)
+    }
+
+    /// Called when the sender taps `Lock <choice>` inside `Poll`.
+    func onFlintPollLock(_ action: @escaping @MainActor @Sendable (String) -> Void) -> some View {
+        environment(\.flintPollLockHandler, FlintPollLockHandler(action))
     }
 }

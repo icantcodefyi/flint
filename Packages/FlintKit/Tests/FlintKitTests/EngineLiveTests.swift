@@ -46,10 +46,10 @@ func liveMessages() async throws {
 @Test(.enabled(if: ProcessInfo.processInfo.environment["FLINT_RECORD"] == "1"))
 @MainActor func recordScenarios() async throws {
     let prompts = [
-        ("dinner", "dinner saturday? somewhere near indiranagar, not too pricey"),
-        ("split", "split the goa trip: 18,400 for stays, 6,200 fuel, 4 of us, sam didn't come on day 2"),
-        ("movie", "movie tonight? something funny"),
-        ("airport", "can you pick me up from the airport, landing 6:40")
+        ("dinner", "dinner saturday?"),
+        ("split", "what do i owe for the villa? 18,400 for 2 nights, 4 of us, sam left after night 1"),
+        ("rain", "football sunday 7am?"),
+        ("movie", "movie tonight? something funny")
     ]
     let filter = ProcessInfo.processInfo.environment["FLINT_SCENARIO"] ?? ""
     let library = try Library(json: LangText(FlintLibrary.library.specJSON))
@@ -58,12 +58,12 @@ func liveMessages() async throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for (name, prompt) in prompts where filter.isEmpty || name == filter {
         let context = FlintContext(surface: name == "movie" ? .messages : .keyboard,
-                                   draft: name == "airport" ? "" : prompt, quoted: name == "airport" ? prompt : nil,
+                                   draft: name == "split" ? "" : prompt, quoted: name == "split" ? prompt : nil,
                                    localeIdentifier: "en_IN", timeZoneIdentifier: "Asia/Kolkata",
                                    place: "Indiranagar, Bengaluru")
         let request = try Claude.request(key: DevKeys.read("FLINT_ANTHROPIC_API_KEY"),
                                          model: FlintSettings.defaultModel,
-                                         system: FlintPrompt.system(for: context),
+                                         system: FlintPrompt.system(for: context, samples: []),
                                          turns: [Turn(role: "user", content: prompt)])
         let recorder = Recorder()
         try await Claude.stream(request) { await recorder.append($0) }
@@ -75,10 +75,15 @@ func liveMessages() async throws {
         try #require(result.meta.errors.isEmpty, "Parse errors: \(result.meta.errors)")
         try #require(!result.meta.incomplete && result.meta.unresolved.isEmpty)
         try #require(source.components(separatedBy: "Reply(").count == 2)
+        try #require(!ScreenDetails(source).nudges.isEmpty)
+        let endpoints = ["dinner": "/google/maps-places", "rain": "/open-meteo/forecast", "movie": "/google-play/movies"]
+        try #require(result.queryStatements.count == (name == "split" ? 0 : 1))
         var tools: [String: String] = [:]
         var ctx = EvaluationContext(state: result.stateDeclarations)
         for query in result.queryStatements {
             let node = result.toQueryNode(query, ctx)
+            try #require(node.toolName == "monid_run")
+            try #require(node.args[key: "endpoint"]?.stringValue == endpoints[name])
             let id = try toolID(node.toolName, node.args)
             let value = try await monid.call(node.toolName, arguments: node.args)
             print("Monid \(node.statementId), \(value[key: "cost"]?.displayString ?? "free"), \(value[key: "count"]?.displayString ?? "0") rows")
@@ -120,6 +125,40 @@ func liveMonid() async throws {
         let row = try #require(value[key: "rows"]?.arrayValue?.first)
         let columns = try MonidRows.object(row).keys.sorted()
         print("Monid \(value[key: "cost"]?.displayString ?? "unknown"), fields \(columns)")
+    }
+}
+#endif
+
+#if os(macOS)
+/// Synthetic, non-tool drafts. No Monid runs, no personal samples or stored turns.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["FLINT_TONE_CHECK"] == "1"))
+func liveReplyTone() async throws {
+    let library = try Library(json: LangText(FlintLibrary.library.specJSON))
+    for draft in ["running 10 late", "I will call you at 7.", "CALL AT 8? 👋", "kal shaam ko call karein?"] {
+        let context = FlintContext(surface: .keyboard, draft: draft)
+        let request = try Claude.request(key: DevKeys.read("FLINT_ANTHROPIC_API_KEY"),
+            model: FlintSettings.defaultModel, system: FlintPrompt.system(for: context, samples: []),
+            turns: [Turn(role: "user", content: draft)])
+        let recorder = Recorder()
+        try await Claude.stream(request) { await recorder.append($0) }
+        let result = library.parse(LangText(Claude.unfenced(await recorder.chunks.map(\.text).joined())))
+        let root = try #require(result.evaluateRoot(EvaluationContext(state: result.stateDeclarations)))
+        let last = try #require(root.props["children"]?.arrayValue?.last)
+        guard case .element(let component) = last.kind, component.typeName == "Reply" else {
+            Issue.record("Missing Reply")
+            continue
+        }
+        let text = try #require(component.props["text"]?.stringValue)
+        print("Tone check: \(text)")
+        #expect((1...200).contains(text.count))
+        #expect(text.filter { $0.isNewline }.isEmpty)
+        #expect(text.filter(ReplyTone.isEmoji).count <= (draft.contains(where: ReplyTone.isEmoji) ? 1 : 0))
+        #expect(text.hasSuffix(".") == draft.hasSuffix("."))
+        if draft == draft.lowercased() { #expect(text == text.lowercased()) }
+        if draft == draft.uppercased() { #expect(text == text.uppercased()) }
+        if draft.hasPrefix("kal") {
+            #expect(["kal", "shaam", "kare", "baje"].contains { text.contains($0) })
+        }
     }
 }
 #endif

@@ -11,6 +11,7 @@ public enum FlintHaptics {
     private static let selectionGenerator = UISelectionFeedbackGenerator()
     private static let lightImpact = UIImpactFeedbackGenerator(style: .light)
     private static let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
     private static let notificationGenerator = UINotificationFeedbackGenerator()
     #endif
 
@@ -21,17 +22,31 @@ public enum FlintHaptics {
         #endif
     }
 
-    /// Light tap for steppers, checklist rows, and weight toggles.
+    /// Rigid strike impact when igniting a Flint screen.
+    public static func rigid() {
+        #if os(iOS)
+        rigidImpact.impactOccurred(intensity: 0.9)
+        #endif
+    }
+
+    /// Light tap for steppers, checklist rows, weight toggles, and content landing.
     public static func lightTap() {
         #if os(iOS)
         lightImpact.impactOccurred()
         #endif
     }
 
-    /// Deliberate confirmation pulse when committing the Reply via Send.
+    /// Deliberate confirmation pulse when committing the Reply via Send/Insert.
     public static func send() {
         #if os(iOS)
         mediumImpact.impactOccurred(intensity: 0.85)
+        #endif
+    }
+
+    /// Crisp success tick on Done (live-mirrored reply) or locking a poll.
+    public static func success() {
+        #if os(iOS)
+        notificationGenerator.notificationOccurred(.success)
         #endif
     }
 

@@ -1,0 +1,244 @@
+{
+  "chunks" : [
+    {
+      "ms" : 1772,
+      "text" : "root = Screen(\"S"
+    },
+    {
+      "ms" : 1859,
+      "text" : "unday football\", [call"
+    },
+    {
+      "ms" : 1859,
+      "text" : "out, d"
+    },
+    {
+      "ms" : 1891,
+      "text" : "ayChoice"
+    },
+    {
+      "ms" : 1950,
+      "text" : ", timeChoice, n"
+    },
+    {
+      "ms" : 2003,
+      "text" : "udges, reply])\nfor"
+    },
+    {
+      "ms" : 2054,
+      "text" : "ecast = Query(\"monid"
+    },
+    {
+      "ms" : 2107,
+      "text" : "_run\", {provider: \""
+    },
+    {
+      "ms" : 2158,
+      "text" : "crawl4ai\", end"
+    },
+    {
+      "ms" : 2210,
+      "text" : "point: \"/open-"
+    },
+    {
+      "ms" : 2259,
+      "text" : "meteo/forecast\","
+    },
+    {
+      "ms" : 2312,
+      "text" : " input: {place: \"B"
+    },
+    {
+      "ms" : 2375,
+      "text" : "engaluru\", days: "
+    },
+    {
+      "ms" : 2412,
+      "text" : "3}}, {rows:"
+    },
+    {
+      "ms" : 2462,
+      "text" : " [], count: 0})"
+    },
+    {
+      "ms" : 2514,
+      "text" : "\n$day = \"Sunday"
+    },
+    {
+      "ms" : 2563,
+      "text" : "\"\n$time = \"7:"
+    },
+    {
+      "ms" : 2618,
+      "text" : "00am\"\nrow = @First"
+    },
+    {
+      "ms" : 2663,
+      "text" : "(@Filter(forec"
+    },
+    {
+      "ms" : 2715,
+      "text" : "ast.rows, \"week"
+    },
+    {
+      "ms" : 2764,
+      "text" : "day\", \"==\", $day))"
+    },
+    {
+      "ms" : 2812,
+      "text" : "\ncallout ="
+    },
+    {
+      "ms" : 2864,
+      "text" : " Callout(row ? row."
+    },
+    {
+      "ms" : 2910,
+      "text" : "week"
+    },
+    {
+      "ms" : 2962,
+      "text" : "day + \" ·"
+    },
+    {
+      "ms" : 3010,
+      "text" : " \" + row.weather : \""
+    },
+    {
+      "ms" : 3059,
+      "text" : "For"
+    },
+    {
+      "ms" : 3109,
+      "text" : "ecast\", row ? row."
+    },
+    {
+      "ms" : 3161,
+      "text" : "precipitation_chance +"
+    },
+    {
+      "ms" : 3209,
+      "text" : " \"% ch"
+    },
+    {
+      "ms" : 3262,
+      "text" : "ance of rain\" : \""
+    },
+    {
+      "ms" : 3310,
+      "text" : "Loading forecast\", \"ne"
+    },
+    {
+      "ms" : 3359,
+      "text" : "utral\", \"c"
+    },
+    {
+      "ms" : 3409,
+      "text" : "loud.s"
+    },
+    {
+      "ms" : 3459,
+      "text" : "un\")\ndayChoice"
+    },
+    {
+      "ms" : 3510,
+      "text" : " = Choices(forecast"
+    },
+    {
+      "ms" : 3559,
+      "text" : ".rows.weekday,"
+    },
+    {
+      "ms" : 3610,
+      "text" : " $day, false, \"Day"
+    },
+    {
+      "ms" : 3659,
+      "text" : "\")\ntimeChoice ="
+    },
+    {
+      "ms" : 3709,
+      "text" : " T"
+    },
+    {
+      "ms" : 3760,
+      "text" : "imePicker([\"6:"
+    },
+    {
+      "ms" : 3809,
+      "text" : "30am\", \"7:00am"
+    },
+    {
+      "ms" : 3860,
+      "text" : "\", \"7:30am\", \""
+    },
+    {
+      "ms" : 3912,
+      "text" : "8:00am\"], $time"
+    },
+    {
+      "ms" : 3960,
+      "text" : ", \"K"
+    },
+    {
+      "ms" : 4009,
+      "text" : "ickoff\")\nnudges"
+    },
+    {
+      "ms" : 4059,
+      "text" : " = Nudges([\""
+    },
+    {
+      "ms" : 4108,
+      "text" : "Earlier\", \"Ev"
+    },
+    {
+      "ms" : 4162,
+      "text" : "ening\", \"Sa"
+    },
+    {
+      "ms" : 4208,
+      "text" : "turday\"])\nreply ="
+    },
+    {
+      "ms" : 4258,
+      "text" : " Reply(row ? \""
+    },
+    {
+      "ms" : 4311,
+      "text" : "football \" + row.lower_"
+    },
+    {
+      "ms" : 4361,
+      "text" : "weekday + \" \" + $"
+    },
+    {
+      "ms" : 4409,
+      "text" : "time + \"? \" + row."
+    },
+    {
+      "ms" : 4460,
+      "text" : "precipitation_chance +"
+    },
+    {
+      "ms" : 4510,
+      "text" : " \"% r"
+    },
+    {
+      "ms" : 4560,
+      "text" : "ain chance\" : \"football s"
+    },
+    {
+      "ms" : 4609,
+      "text" : "unday \" + $time + \""
+    },
+    {
+      "ms" : 4662,
+      "text" : "?\")"
+    }
+  ],
+  "request" : "football sunday 7am?",
+  "tools" : {
+    "monid_run:{\"endpoint\":\"/open-meteo/forecast\",\"input\":{\"days\":3,\"place\":\"Bengaluru\"},\"provider\":\"crawl4ai\"}" : "{\"cached\":false,\"cost\":\"$0.00095\",\"costUsd\":0.00095,\"count\":3,\"endpoint\":\"/open-meteo/forecast\",\"estimate\":0.00095,\"ms\":2714,\"provider\":\"crawl4ai\",\"rows\":[{\"code\":45,\"date\":\"2026-12-19\",\"lower_weekday\":\"saturday\",\"place\":\"Bengaluru, India\",\"precipitation_chance\":0,\"precipitation_mm\":0,\"sunrise\":\"2026-12-19T06:35\",\"sunset\":\"2026-12-19T17:57\",\"temp_max\":28.199999999999999,\"temp_min\":17.600000000000001,\"timezone\":\"Asia/Kolkata\",\"weather\":\"fog\",\"weekday\":\"Saturday\",\"wind_max\":13.800000000000001},{\"code\":3,\"date\":\"2026-12-20\",\"lower_weekday\":\"sunday\",\"place\":\"Bengaluru, India\",\"precipitation_chance\":0,\"precipitation_mm\":0,\"sunrise\":\"2026-12-20T06:36\",\"sunset\":\"2026-12-20T17:58\",\"temp_max\":27,\"temp_min\":17.399999999999999,\"timezone\":\"Asia/Kolkata\",\"weather\":\"overcast\",\"weekday\":\"Sunday\",\"wind_max\":12.4},{\"code\":3,\"date\":\"2026-12-21\",\"lower_weekday\":\"monday\",\"place\":\"Bengaluru, India\",\"precipitation_chance\":0,\"precipitation_mm\":0,\"sunrise\":\"2026-12-21T06:36\",\"sunset\":\"2026-12-21T17:58\",\"temp_max\":27.399999999999999,\"temp_min\":18,\"timezone\":\"Asia/Kolkata\",\"weather\":\"overcast\",\"weekday\":\"Monday\",\"wind_max\":11.6}],\"status\":\"COMPLETED\"}"
+  }
+}

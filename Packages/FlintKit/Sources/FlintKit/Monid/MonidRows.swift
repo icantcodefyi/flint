@@ -35,6 +35,18 @@ enum MonidRows {
         return text.count > 400 ? String(text.prefix(399)) + "…" : text
     }
 
+    /// Forecast dates are local calendar days. Parse and format in one fixed
+    /// zone so the device's time zone cannot shift a day across midnight.
+    static func weekday(_ date: String) -> String? {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(secondsFromGMT: 0)
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let day = parser.date(from: date), parser.string(from: day) == date else { return nil }
+        parser.dateFormat = "EEEE"
+        return parser.string(from: day)
+    }
+
     static func rows(_ output: Any) -> [JSONObject]? {
         if let values = output as? [Any] { return values.prefix(200).map(flatten) }
         guard let object = output as? JSONObject else { return nil }

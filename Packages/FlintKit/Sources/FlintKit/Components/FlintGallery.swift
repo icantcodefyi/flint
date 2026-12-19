@@ -1,11 +1,21 @@
 import OpenUI
 import SwiftUI
 
-/// Interactive gallery rendering all bundled `FlintFixtures` at keyboard size (390×420pt) or full screen,
-/// with a streaming simulator and live outgoing message readout. Embeddable by the App lane.
+/// Interactive gallery rendering all bundled `FlintFixtures` at keyboard size (390×430pt) or full screen,
+/// with a streaming simulator, skeleton/empty/failure/live-mirror states, and live outgoing message readout.
 public struct FlintGallery: View {
+    public enum PreviewMode: String, CaseIterable, Sendable {
+        case rest = "Rest"
+        case skeleton = "Skeleton"
+        case midStream = "Stream"
+        case empty = "Empty"
+        case failure = "Error"
+    }
+
     @State private var selectedIndex: Int
     @State private var keyboardFrame: Bool
+    @State private var previewMode: PreviewMode
+    @State private var mirroredLive: Bool
     @State private var session = FlintSession(engine: .replay())
     @State private var lastSent: FlintOutgoing?
     @State private var streamTask: Task<Void, Never>?
@@ -13,17 +23,24 @@ public struct FlintGallery: View {
 
     private let fixtures: [FlintFixture]
     private let initialStreamRatio: Double?
+    private let forceLockedPoll: Bool
 
     public init(
         fixtures: [FlintFixture] = FlintFixtures.all,
         initialIndex: Int = 0,
         keyboardFrame: Bool = true,
-        initialStreamRatio: Double? = nil
+        initialStreamRatio: Double? = nil,
+        initialMode: PreviewMode = .rest,
+        mirroredLive: Bool = false,
+        forceLockedPoll: Bool = false
     ) {
         self.fixtures = fixtures
         _selectedIndex = State(initialValue: max(0, min(initialIndex, max(0, fixtures.count - 1))))
         _keyboardFrame = State(initialValue: keyboardFrame)
+        _previewMode = State(initialValue: initialMode)
+        _mirroredLive = State(initialValue: mirroredLive)
         self.initialStreamRatio = initialStreamRatio
+        self.forceLockedPoll = forceLockedPoll
     }
 
     private var currentFixture: FlintFixture {
@@ -40,7 +57,8 @@ public struct FlintGallery: View {
                         Button {
                             FlintHaptics.selection()
                             selectedIndex = idx
-                            loadFixture(fixture, ratio: nil)
+                            previewMode = .rest
+                            loadFixture(fixture, mode: .rest, ratio: nil)
                         } label: {
                             SwiftUI.Text(fixture.name)
                                 .font(FlintTheme.Typography.caption.weight(active ? .semibold : .medium))
@@ -58,20 +76,13 @@ public struct FlintGallery: View {
             .scrollIndicators(.hidden)
             .background(FlintTheme.surface)
 
-            // Controls bar: prompt preview + streaming simulator + size toggle
-            HStack(spacing: 8) {
-                SwiftUI.Text("\"\(currentFixture.prompt)\"")
-                    .font(FlintTheme.Typography.caption)
-                    .foregroundStyle(FlintTheme.labelSecondary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
+            // Controls bar: streaming simulator + state toggles + frame size
+            HStack(spacing: 6) {
                 Button {
                     FlintHaptics.lightTap()
                     simulateStreaming()
                 } label: {
-                    Label(isSimulatingStream ? "Streaming…" : "Stream", systemImage: "waveform")
+                    Label(isSimulatingStream ? "Streaming" : "Stream", systemImage: "waveform")
                         .font(FlintTheme.Typography.badge)
                         .foregroundStyle(FlintTheme.accent)
                         .padding(.horizontal, 8)
@@ -82,9 +93,41 @@ public struct FlintGallery: View {
 
                 Button {
                     FlintHaptics.lightTap()
+                    let order: [PreviewMode] = [.rest, .skeleton, .midStream, .empty, .failure]
+                    let idx = order.firstIndex(of: previewMode) ?? 0
+                    let next = order[(idx + 1) % order.count]
+                    previewMode = next
+                    loadFixture(currentFixture, mode: next, ratio: nil)
+                } label: {
+                    SwiftUI.Text(previewMode.rawValue)
+                        .font(FlintTheme.Typography.badge)
+                        .foregroundStyle(previewMode == .rest ? FlintTheme.labelSecondary : FlintTheme.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(previewMode == .rest ? FlintTheme.surfaceSecondary : FlintTheme.accentSoft, in: Capsule())
+                }
+                .buttonStyle(FlintPressButtonStyle())
+
+                Button {
+                    FlintHaptics.lightTap()
+                    mirroredLive.toggle()
+                } label: {
+                    SwiftUI.Text(mirroredLive ? "Done" : "Insert")
+                        .font(FlintTheme.Typography.badge)
+                        .foregroundStyle(mirroredLive ? FlintTheme.accent : FlintTheme.labelSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(mirroredLive ? FlintTheme.accentSoft : FlintTheme.surfaceSecondary, in: Capsule())
+                }
+                .buttonStyle(FlintPressButtonStyle())
+
+                Spacer(minLength: 4)
+
+                Button {
+                    FlintHaptics.lightTap()
                     keyboardFrame.toggle()
                 } label: {
-                    SwiftUI.Text(keyboardFrame ? "390×420" : "Full")
+                    SwiftUI.Text(keyboardFrame ? "390×430" : "Full")
                         .font(FlintTheme.Typography.badge)
                         .monospacedDigit()
                         .foregroundStyle(FlintTheme.labelSecondary)
@@ -104,8 +147,8 @@ public struct FlintGallery: View {
                 FlintTheme.canvasBackground.ignoresSafeArea()
 
                 if keyboardFrame {
-                    VStack(spacing: 12) {
-                        Spacer(minLength: 8)
+                    VStack(spacing: 10) {
+                        Spacer(minLength: 6)
 
                         // Simulated chat bubble header showing the incoming prompt
                         HStack {
@@ -122,7 +165,7 @@ public struct FlintGallery: View {
                         if let lastSent {
                             HStack {
                                 Spacer(minLength: 44)
-                                SwiftUI.Text(lastSent.text)
+                                SwiftUI.Text(FlintReplyParser.parse(lastSent.text).displayBody)
                                     .font(FlintTheme.Typography.body)
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 12)
@@ -135,14 +178,15 @@ public struct FlintGallery: View {
 
                         Spacer(minLength: 0)
 
-                        // Keyboard-sized canvas dock (~390x420pt)
+                        // Keyboard-sized canvas dock (390×430pt)
                         FlintCanvas(session: session) { outgoing in
                             withAnimation(FlintTheme.Motion.snappy) {
                                 lastSent = outgoing
                             }
                         }
-                        .frame(maxWidth: 393)
-                        .frame(height: 420)
+                        .flintReplyMirroredLive(mirroredLive)
+                        .frame(maxWidth: 390)
+                        .frame(height: 430)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -158,40 +202,90 @@ public struct FlintGallery: View {
                             lastSent = outgoing
                         }
                     }
+                    .flintReplyMirroredLive(mirroredLive)
                 }
             }
         }
         .onAppear {
-            loadFixture(currentFixture, ratio: initialStreamRatio)
+            loadFixture(currentFixture, mode: previewMode, ratio: initialStreamRatio)
         }
         .onDisappear {
             streamTask?.cancel()
         }
     }
 
-    private func loadFixture(_ fixture: FlintFixture, ratio: Double?) {
+    private func loadFixture(_ fixture: FlintFixture, mode: PreviewMode, ratio: Double?) {
         streamTask?.cancel()
         isSimulatingStream = false
         lastSent = nil
         session.state = OpenUIState([:])
         session.replyText = ""
         session.request = fixture.prompt
+        session.context = FlintContext(
+            surface: fixture.id == "dinner-poll" || fixture.id == "movie-tonight" ? .messages : .keyboard,
+            draft: fixture.prompt,
+            place: "Indiranagar, Bengaluru"
+        )
 
         if let ratio {
             if ratio <= 0 {
                 session.program = ""
+                session.statusLine = "Looking near Indiranagar"
                 session.phase = .thinking
             } else if ratio < 1.0 {
                 let count = max(1, Int(Double(fixture.program.count) * ratio))
                 session.program = String(fixture.program.prefix(count))
+                session.statusLine = "Looking near Indiranagar"
                 session.phase = .streaming
             } else {
                 session.program = fixture.program
+                session.statusLine = fixture.statusLine
                 session.phase = .done
             }
-        } else {
-            session.program = fixture.program
+            return
+        }
+
+        switch mode {
+        case .rest:
+            var program = fixture.program
+            if forceLockedPoll && fixture.id == "dinner-poll" {
+                program = program.replacingOccurrences(of: "$locked = \"\"", with: "$locked = \"8:30\"")
+            }
+            session.program = program
+            session.statusLine = fixture.statusLine
             session.phase = .done
+        case .skeleton:
+            session.reset()
+            session.request = "skeleton-preview"
+            session.context = FlintContext(surface: .keyboard, draft: fixture.prompt, place: "Indiranagar, Bengaluru")
+            session.program = ""
+            session.statusLine = "Looking near Indiranagar"
+            session.phase = .thinking
+        case .midStream:
+            session.reset()
+            session.request = "midstream-preview"
+            session.context = FlintContext(surface: .keyboard, draft: fixture.prompt, place: "Indiranagar, Bengaluru")
+            // Mid-stream Moment 1: title + 3 card outlines + working time chips + stepper while places load
+            session.program = #"""
+            root = Screen("Dinner Saturday", [rail, timeRow, guestsRow, reply])
+            $place = ""
+            $time = "8:00"
+            $guests = 4
+            rail = PlaceRail([], $place)
+            timeRow = Choices(["7:30", "8:00", "8:30", "9:00"], $time, false, "Time")
+            guestsRow = Stepper("People", $guests, 1, 10, 1)
+            reply = Reply("dinner saturday? " + $time + " for " + $guests + ", in?", "Insert")
+            """#
+            session.statusLine = "Looking near Indiranagar"
+            session.phase = .streaming
+        case .empty:
+            session.program = FlintFixtures.emptyPlaces.program
+            session.statusLine = FlintFixtures.emptyPlaces.statusLine
+            session.phase = .done
+        case .failure:
+            session.program = ""
+            session.statusLine = ""
+            session.phase = .failed("Couldn't reach Flint. Your draft is untouched.")
         }
     }
 
@@ -201,11 +295,12 @@ public struct FlintGallery: View {
         session.state = OpenUIState([:])
         session.replyText = ""
         session.program = ""
+        session.statusLine = "Looking near Indiranagar"
         session.phase = .thinking
         isSimulatingStream = true
 
         streamTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
 
             session.phase = .streaming
@@ -220,6 +315,7 @@ public struct FlintGallery: View {
             }
             guard !Task.isCancelled else { return }
             session.program = full
+            session.statusLine = currentFixture.statusLine
             session.phase = .done
             isSimulatingStream = false
         }
@@ -247,8 +343,25 @@ struct FlintGalleryLaunchView: View {
         return nil
     }
 
+    private var initialMode: FlintGallery.PreviewMode {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-flint-skeleton") { return .skeleton }
+        if args.contains("-flint-empty") { return .empty }
+        if args.contains("-flint-fail") { return .failure }
+        if args.contains("-flint-midstream") { return .midStream }
+        return .rest
+    }
+
     private var keyboardFrame: Bool {
         !ProcessInfo.processInfo.arguments.contains("-flint-full")
+    }
+
+    private var mirroredLive: Bool {
+        ProcessInfo.processInfo.arguments.contains("-flint-mirrored")
+    }
+
+    private var forceLockedPoll: Bool {
+        ProcessInfo.processInfo.arguments.contains("-flint-locked")
     }
 
     private var forcedColorScheme: ColorScheme? {
@@ -262,7 +375,10 @@ struct FlintGalleryLaunchView: View {
         FlintGallery(
             initialIndex: initialIndex,
             keyboardFrame: keyboardFrame,
-            initialStreamRatio: streamRatio
+            initialStreamRatio: streamRatio,
+            initialMode: initialMode,
+            mirroredLive: mirroredLive,
+            forceLockedPoll: forceLockedPoll
         )
         .preferredColorScheme(forcedColorScheme)
     }

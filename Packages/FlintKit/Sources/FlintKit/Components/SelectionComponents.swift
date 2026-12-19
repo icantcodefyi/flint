@@ -286,10 +286,12 @@ struct FlintStepper: View {
     private var canIncrement: Bool { value + Swift.max(1, step) <= max }
 
     private var formattedValue: String {
-        if let unit, !unit.isEmpty {
-            return "\(value) \(unit)"
+        guard let unit, !unit.isEmpty else { return "\(value)" }
+        let trimmed = unit.trimmingCharacters(in: .whitespacesAndNewlines)
+        if ["₹", "$", "€", "£", "¥", "INR", "USD", "EUR", "GBP"].contains(trimmed) {
+            return FlintSplitMath.formatCurrency(Double(value), currency: trimmed)
         }
-        return "\(value)"
+        return "\(value) \(trimmed)"
     }
 
     var body: some View {
@@ -333,10 +335,10 @@ struct FlintStepper: View {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(enabled ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
-                .frame(width: 38, height: 32)
+                .frame(width: 40, height: 34)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
+        .buttonStyle(FlintPressButtonStyle(pressedScale: 0.92))
         .disabled(!enabled)
     }
 
@@ -459,6 +461,66 @@ struct Checklist: View {
             update()
         } else {
             withAnimation(FlintTheme.Motion.snappy) { update() }
+        }
+    }
+}
+
+// MARK: - Nudges
+
+/// Up to three short follow-up refinement chips written for this screen (e.g. Nudges(["Cheaper", "Closer", "Later"])).
+/// Tapping a chip sends @ToAssistant to refine the current screen in place while preserving chosen bindings.
+@OpenUIComponent
+struct Nudges: View {
+    var options: [String]
+
+    @Environment(\.flintBridge) private var bridge
+    @Environment(\.openUIIsStreaming) private var isStreaming
+
+    private var clampedOptions: [String] {
+        Array(
+            options
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .prefix(3)
+        )
+    }
+
+    var body: some View {
+        if !clampedOptions.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(clampedOptions, id: \.self) { option in
+                        Button {
+                            FlintHaptics.selection()
+                            bridge?.triggerNudge(option)
+                        } label: {
+                            HStack(spacing: 4) {
+                                SwiftUI.Text(option)
+                                    .font(.system(.caption, design: .default, weight: .medium))
+                                    .foregroundStyle(FlintTheme.labelSecondary)
+                                    .lineLimit(1)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(FlintTheme.labelTertiary)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 32)
+                            .background(FlintTheme.surfaceSecondary, in: Capsule())
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(FlintTheme.separator.opacity(0.38), lineWidth: 0.5)
+                            }
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(FlintPressButtonStyle(pressedScale: 0.96))
+                        .disabled(isStreaming)
+                        .accessibilityLabel("Refine: \(option)")
+                    }
+                }
+            }
+            .contentMargins(.horizontal, FlintTheme.Spacing.canvasInset, for: .scrollContent)
+            .scrollIndicators(.hidden)
         }
     }
 }

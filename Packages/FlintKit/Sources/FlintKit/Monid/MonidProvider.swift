@@ -9,7 +9,10 @@ actor MonidProvider: OpenUIToolProvider {
     private var cancelled = false
     private var cachedBytes = 0
 
-    init(key: String, limit: Decimal = 0.05) {
+    private let observer: ToolObserver?
+
+    init(key: String, limit: Decimal = 0.05, observer: ToolObserver? = nil) {
+        self.observer = observer
         self.key = key
         budget = ScreenBudget(limit: limit)
     }
@@ -29,7 +32,18 @@ actor MonidProvider: OpenUIToolProvider {
         if let hit = cache[id] { return hit }
         if let task = inFlight[id] { return try await task.value }
         guard inFlight.count < 6 else { throw MonidFailure.costLimit }
-        let task = Task { try await execute(name, arguments: arguments) }
+        let task = Task {
+            let token = UUID()
+            await observer?(.started(token, Lookup(name, arguments)))
+            do {
+                let result = try await execute(name, arguments: arguments)
+                await observer?(.finished(token, result))
+                return result
+            } catch {
+                await observer?(.finished(token, nil))
+                throw error
+            }
+        }
         inFlight[id] = task
         defer { inFlight[id] = nil }
         let value = try await task.value
@@ -115,6 +129,7 @@ actor MonidProvider: OpenUIToolProvider {
         }
         guard let cost = Pricing.billed(response) else { throw MonidFailure.unavailable }
         budget.settle(cap: cap, cost: cost)
+        await observer?(.billed(cost))
         guard response["status"] as? String == "COMPLETED", let output = response["output"], !(output is NSNull),
               ((response["providerResponse"] as? JSONObject)?["httpStatus"] as? Int ?? 200) < 400 else {
             throw MonidFailure.unavailable
@@ -148,7 +163,17 @@ actor MonidProvider: OpenUIToolProvider {
         var result = receipt
         result["receipt"] = receipt
         result["output"] = output
-        result["rows"] = rows ?? []
+        let forecast = target["endpoint"] == "/open-meteo/forecast"
+        result["rows"] = (rows ?? []).map { row in
+            var enriched = row
+            if forecast, let date = row["date"] as? String {
+                enriched["weekday"] = MonidRows.weekday(date)
+            }
+            for key in ["name", "title", "weekday"] {
+                enriched["lower_" + key] = (enriched[key] as? String)?.lowercased()
+            }
+            return enriched
+        }
         result["count"] = rows?.count ?? 0
         if rows == nil { result["item"] = MonidRows.flatten(output) }
         return result

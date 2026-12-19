@@ -123,11 +123,14 @@ struct SplitSummary {
     var currency: String = "₹"
 
     nonisolated func callAsFunction() -> String {
-        // Order by descending weight then alphabetical so full shares list cleanly before partial shares.
+        // Order by descending weight, placing "You" first among peers of equal weight, then alphabetical.
         let ordered = shares.keys.sorted { a, b in
             let wa = shares[a] ?? 0
             let wb = shares[b] ?? 0
             if abs(wa - wb) > 1e-9 { return wa > wb }
+            let aIsYou = a.caseInsensitiveCompare("You") == .orderedSame
+            let bIsYou = b.caseInsensitiveCompare("You") == .orderedSame
+            if aIsYou != bIsYou { return aIsYou }
             return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
         }
         return FlintSplitMath.summary(total: total, shares: shares, orderedPeople: ordered, currency: currency)

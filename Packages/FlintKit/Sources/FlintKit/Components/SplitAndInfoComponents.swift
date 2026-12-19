@@ -42,14 +42,21 @@ struct Split: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Total + expense pills
+            // Header: Total + expense summary
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     SwiftUI.Text(FlintSplitMath.formatCurrency(totalAmount, currency: currency))
                         .font(FlintTheme.Typography.numericLarge)
                         .foregroundStyle(FlintTheme.labelPrimary)
 
-                    Spacer()
+                    if expenses.count == 1, let only = expenses.first {
+                        SwiftUI.Text("· \(only.label)")
+                            .font(FlintTheme.Typography.caption)
+                            .foregroundStyle(FlintTheme.labelSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
 
                     SwiftUI.Text("\(includedCount) of \(people.count) splitting")
                         .font(FlintTheme.Typography.caption)
@@ -57,7 +64,7 @@ struct Split: View {
                         .foregroundStyle(FlintTheme.labelTertiary)
                 }
 
-                if !expenses.isEmpty {
+                if expenses.count > 1 {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
                             ForEach(Array(expenses.enumerated()), id: \.offset) { _, expense in
@@ -79,7 +86,7 @@ struct Split: View {
                 }
             }
             .padding(.horizontal, FlintTheme.Spacing.md)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
 
             Divider()
 
@@ -99,7 +106,7 @@ struct Split: View {
                                 .foregroundStyle(person.included ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
                                 .strikethrough(!person.included, color: FlintTheme.labelTertiary)
                         }
-                        .frame(minHeight: 40, alignment: .leading)
+                        .frame(minHeight: 38, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(FlintPressButtonStyle(pressedScale: 0.98))
@@ -188,11 +195,14 @@ struct Split: View {
 
     private func weightBadge(_ weight: Double) -> String {
         if usesDayUnit {
-            let shortUnit = (unit?.lowercased().hasPrefix("night") == true) ? "n" : "d"
+            let isNight = unit?.lowercased().hasPrefix("night") == true
+            let singular = isNight ? "night" : "day"
+            let plural = isNight ? "nights" : "days"
             if abs(weight - weight.rounded()) < 0.05 {
-                return "\(Int(weight.rounded()))\(shortUnit)"
+                let n = Int(weight.rounded())
+                return "\(n) \(n == 1 ? singular : plural)"
             }
-            return String(format: "%.1f%@", weight, shortUnit)
+            return String(format: "%.1f %@", weight, plural)
         }
         if abs(weight - 0.5) < 0.05 { return "½×" }
         if abs(weight - weight.rounded()) < 0.05 { return "\(Int(weight.rounded()))×" }
@@ -374,9 +384,95 @@ struct MapLink: View {
     }
 }
 
+// MARK: - Reply URL Extraction (Never Render Raw URLs)
+
+public struct FlintReplyLink: Equatable, Sendable, Identifiable {
+    public let id: String
+    public let label: String
+    public let url: URL
+    public let isMaps: Bool
+}
+
+public enum FlintReplyParser {
+    public struct Parsed: Equatable, Sendable {
+        public let displayBody: String
+        public let links: [FlintReplyLink]
+    }
+
+    /// Splits raw reply text into human display copy (with raw http/https URLs stripped cleanly)
+    /// plus tappable link chips. The full original string is still sent to the chat app unchanged.
+    public static func parse(_ raw: String) -> Parsed {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return Parsed(displayBody: "", links: []) }
+
+        let pattern = #"https?://[^\s<>"]+"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return Parsed(displayBody: trimmed, links: [])
+        }
+
+        let ns = trimmed as NSString
+        let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return Parsed(displayBody: trimmed, links: []) }
+
+        var links: [FlintReplyLink] = []
+        var cleaned = trimmed
+        for match in matches.reversed() {
+            var token = ns.substring(with: match.range)
+            // Trim trailing sentence punctuation that is not part of the URL
+            var trailingPunct = ""
+            while let last = token.last, ".,;!?)".contains(last) {
+                trailingPunct.insert(last, at: trailingPunct.startIndex)
+                token.removeLast()
+            }
+            if let url = URL(string: token),
+               let scheme = url.scheme?.lowercased(),
+               scheme == "https" || scheme == "http" {
+                let host = (url.host ?? "").lowercased()
+                let path = url.path.lowercased()
+                let isMaps = host.contains("maps.google")
+                    || host == "maps.app.goo.gl"
+                    || host.contains("maps.apple")
+                    || (host.contains("google.") && path.contains("/maps"))
+                let label: String
+                if isMaps {
+                    label = "Maps"
+                } else {
+                    let shortHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+                    label = shortHost.isEmpty ? "Link" : shortHost
+                }
+                links.insert(FlintReplyLink(id: token, label: label, url: url, isMaps: isMaps), at: 0)
+            }
+            if let range = Range(match.range, in: cleaned) {
+                cleaned.replaceSubrange(range, with: trailingPunct)
+            }
+        }
+
+        // Collapse double spaces and remove orphaned separator/pin markers right before a stripped URL.
+        while cleaned.contains("  ") {
+            cleaned = cleaned.replacingOccurrences(of: "  ", with: " ")
+        }
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        for trailingMarker in ["📍", "—", "–", "-", "·"] {
+            if cleaned.hasSuffix(" " + trailingMarker) {
+                cleaned = String(cleaned.dropLast(trailingMarker.count + 1))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if cleaned.hasSuffix(trailingMarker) {
+                cleaned = String(cleaned.dropLast(trailingMarker.count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        // Clean awkward " — In?" -> " In?" when URL sat between "—" and "In?"
+        cleaned = cleaned.replacingOccurrences(of: " — ", with: " ")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return Parsed(displayBody: cleaned, links: links)
+    }
+}
+
 // MARK: - Reply (Hero Component)
 
-/// Required final child of every Screen. Shows the exact chat message as it updates live from $variables (compose text using + and @SplitSummary/@Join/@FormatPrice) and holds the Send button.
+/// Required final child of every Screen. Shows the exact chat message as it updates live from $variables (compose text using + and @SplitSummary/@Join/@FormatPrice) and holds the Send/Insert/Done button. Put any Maps URL last — Reply renders it as a compact Maps chip, never a raw URL.
 @OpenUIComponent
 struct Reply: View {
     var text: String
@@ -386,6 +482,7 @@ struct Reply: View {
 
     @Environment(\.flintBridge) private var bridge
     @Environment(\.flintInsidePinnedDock) private var isPinnedDock
+    @Environment(\.flintReplyMirroredLive) private var isMirroredLive
     @Environment(\.openUIIsStreaming) private var isStreaming
     @Environment(\.colorScheme) private var colorScheme
 
@@ -393,20 +490,64 @@ struct Reply: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var parsed: FlintReplyParser.Parsed {
+        FlintReplyParser.parse(trimmedText)
+    }
+
     private var canSend: Bool {
         !trimmedText.isEmpty && !isStreaming
     }
 
-    var body: some View {
-        let bubble = HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                SwiftUI.Text("Reply")
-                    .font(FlintTheme.Typography.badge)
-                    .foregroundStyle(FlintTheme.labelTertiary)
+    private var resolvedButtonLabel: String {
+        if isMirroredLive {
+            return "Done"
+        }
+        if bridge?.surface == .keyboard {
+            return "Insert"
+        }
+        return sendLabel.isEmpty ? "Send" : sendLabel
+    }
 
-                SwiftUI.Text(trimmedText.isEmpty ? "Choose options above…" : trimmedText)
+    private var resolvedButtonIcon: String {
+        isMirroredLive ? "checkmark" : "arrow.up"
+    }
+
+    var body: some View {
+        let parsedReply = parsed
+        let bubble = HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    SwiftUI.Text("Reply")
+                        .font(FlintTheme.Typography.badge)
+                        .foregroundStyle(FlintTheme.labelTertiary)
+
+                    if !parsedReply.links.isEmpty {
+                        ForEach(parsedReply.links) { link in
+                            Button {
+                                FlintHaptics.lightTap()
+                                bridge?.openURL(link.url)
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: link.isMaps ? "mappin.and.ellipse" : "link")
+                                        .font(.system(size: 9, weight: .semibold))
+                                    SwiftUI.Text(link.label)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(FlintTheme.accent)
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2)
+                                .background(FlintTheme.accentSoft, in: Capsule())
+                            }
+                            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
+                            .accessibilityLabel("Open \(link.label)")
+                        }
+                    }
+                }
+
+                SwiftUI.Text(parsedReply.displayBody.isEmpty ? "Choose options above…" : parsedReply.displayBody)
                     .font(FlintTheme.Typography.reply)
-                    .foregroundStyle(trimmedText.isEmpty ? FlintTheme.labelTertiary : FlintTheme.labelPrimary)
+                    .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelTertiary : FlintTheme.labelPrimary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.numericText())
@@ -415,13 +556,17 @@ struct Reply: View {
 
             Button {
                 guard canSend else { return }
-                FlintHaptics.send()
+                if isMirroredLive {
+                    FlintHaptics.success()
+                } else {
+                    FlintHaptics.send()
+                }
                 bridge?.send(text: trimmedText, cardTitle: cardTitle, cardSubtitle: cardSubtitle)
             } label: {
                 HStack(spacing: 4) {
-                    SwiftUI.Text(sendLabel.isEmpty ? "Send" : sendLabel)
+                    SwiftUI.Text(resolvedButtonLabel)
                         .font(.system(.subheadline, design: .default, weight: .semibold))
-                    Image(systemName: "arrow.up")
+                    Image(systemName: resolvedButtonIcon)
                         .font(.system(size: 12, weight: .bold))
                 }
                 .foregroundStyle(.white)
@@ -431,9 +576,9 @@ struct Reply: View {
                 .frame(minHeight: FlintTheme.Spacing.minTouchTarget)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.96))
+            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.95))
             .disabled(!canSend)
-            .accessibilityLabel("\(sendLabel): \(trimmedText)")
+            .accessibilityLabel("\(resolvedButtonLabel): \(parsedReply.displayBody)")
         }
         .padding(.leading, 12)
         .padding(.trailing, 7)

@@ -4,7 +4,7 @@ import Security
 public enum FlintSettings {
     // An iOS app group is itself a keychain access group. Explicitly select it
     // for every operation, since each extension has a different default group.
-    private static let group = "group.dev.aniruddhdubge.flint"
+    static let group = "group.dev.aniruddhdubge.flint"
     private static let defaults = UserDefaults(suiteName: group)!
     public static let defaultModel = "claude-opus-5-5"
 
@@ -36,7 +36,14 @@ public enum FlintSettings {
         set { defaults.set(newValue, forKey: "replayMode") }
     }
 
+    /// Optional examples supplied by the user. These are never sent to Monid.
+    public static var textSamples: [String] {
+        get { defaults.stringArray(forKey: "textSamples") ?? [] }
+        set { defaults.set(newValue.prefix(3).map { String($0.prefix(200)) }, forKey: "textSamples") }
+    }
+
     public static func seedFromInfoPlistIfNeeded() {
+        #if DEBUG
         for (account, field) in [("anthropic", "FlintDevAnthropicKey"), ("monid", "FlintDevMonidKey")] {
             guard !defaults.bool(forKey: field + "Seeded"),
                   let raw = Bundle.main.object(forInfoDictionaryKey: field) as? String else { continue }
@@ -48,6 +55,7 @@ public enum FlintSettings {
                 defaults.set(true, forKey: field + "Seeded")
             }
         }
+        #endif
     }
 
     private static func query(_ account: String) -> [String: Any] {

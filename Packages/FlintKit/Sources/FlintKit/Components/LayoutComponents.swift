@@ -73,7 +73,7 @@ struct Screen: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     header
                         .padding(.horizontal, FlintTheme.Spacing.canvasInset)
 
@@ -81,16 +81,16 @@ struct Screen: View {
                         let entry = bodyChildren[index]
                         if isEdgeToEdge(entry) {
                             entry
-                                .flintStreamingReveal()
+                                .flintStreamingReveal(staggerIndex: index)
                         } else {
                             entry
                                 .padding(.horizontal, FlintTheme.Spacing.canvasInset)
-                                .flintStreamingReveal()
+                                .flintStreamingReveal(staggerIndex: index)
                         }
                     }
                 }
-                .padding(.top, 10)
-                .padding(.bottom, FlintTheme.Spacing.md)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.hidden)
@@ -132,7 +132,10 @@ struct Screen: View {
 
     private func isEdgeToEdge(_ entry: OpenUIEntry) -> Bool {
         guard case .child(let child) = entry else { return false }
-        return child.typeName == "PlaceRail" || child.typeName == "OptionRail" || child.typeName == "TimePicker"
+        return child.typeName == "PlaceRail"
+            || child.typeName == "OptionRail"
+            || child.typeName == "TimePicker"
+            || child.typeName == "Nudges"
     }
 }
 

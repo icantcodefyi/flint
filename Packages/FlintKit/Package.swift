@@ -7,7 +7,8 @@ let package = Package(
     products: [.library(name: "FlintKit", targets: ["FlintKit"])],
     dependencies: [.package(url: "https://github.com/thesysdev/openui", from: "1.3.0")],
     targets: [
-        .target(name: "FlintKit", dependencies: [.product(name: "OpenUI", package: "openui")],
+        .target(name: "FlintKit", dependencies: [.product(name: "OpenUI", package: "openui"),
+                                                  .product(name: "OpenUILang", package: "openui")],
                 exclude: ["API/FlintCanvas.swift.contract"],
                 resources: [.process("Resources")],
                 swiftSettings: [.swiftLanguageMode(.v5)]),

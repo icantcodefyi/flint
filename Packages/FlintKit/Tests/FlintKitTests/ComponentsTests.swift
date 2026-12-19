@@ -11,10 +11,10 @@ private final class ErrorBox: @unchecked Sendable {
 
 @Suite("Flint Components & Fixtures")
 struct ComponentsTests {
-    @Test("FlintLibrary builds with expected component count and spec")
+    @Test("FlintLibrary builds with expected components including Nudges and valid spec")
     func libraryIsValidAndCompact() throws {
         let names = FlintLibrary.library.componentNames
-        #expect(names.count <= 18)
+        #expect(names.count == 19)
         #expect(names.contains("Screen"))
         #expect(names.contains("Reply"))
         #expect(names.contains("PlaceRail"))
@@ -27,6 +27,7 @@ struct ComponentsTests {
         #expect(names.contains("Stepper"))
         #expect(names.contains("Toggle"))
         #expect(names.contains("Checklist"))
+        #expect(names.contains("Nudges"))
         #expect(names.contains("Callout"))
         #expect(names.contains("MapLink"))
 
@@ -35,12 +36,18 @@ struct ComponentsTests {
         #expect(langLibrary.componentNames.count == names.count)
     }
 
-    @Test("Every bundled fixture parses with zero errors, valid root Screen, and exactly one Reply")
+    @Test("Every bundled fixture and starter parses with zero errors, neutral names, and one Reply")
     func allFixturesParseCleanlyWithOneReply() throws {
-        #expect(FlintFixtures.all.count == 8)
+        let allFixtures = FlintFixtures.all + [FlintFixtures.emptyPlaces]
+        #expect(FlintFixtures.all.count == 9)
+        #expect(FlintFixtures.starters.count == 3)
         let langLibrary = try makeLangLibrary()
 
-        for fixture in FlintFixtures.all {
+        for fixture in allFixtures {
+            // Neutral demo data check: never leak real personal names or real UPI IDs
+            #expect(!fixture.program.localizedCaseInsensitiveContains("aniruddh"))
+            #expect(!fixture.program.localizedCaseInsensitiveContains("okicici"))
+
             var stream = langLibrary.stream()
             _ = stream.push(LangText(fixture.program))
             let result = stream.finish()
@@ -64,7 +71,28 @@ struct ComponentsTests {
 
             let replyText = replies.first?.props["text"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             #expect(!replyText.isEmpty, "Fixture \(fixture.id) Reply.text evaluated empty")
+            #expect(!replyText.contains("null"), "Fixture \(fixture.id) Reply.text leaked null: \(replyText)")
         }
+    }
+
+    @Test("Three instant starters evaluate to exact expected default replies")
+    func instantStartersProduceExpectedReplies() throws {
+        let langLibrary = try makeLangLibrary()
+
+        func evalReply(_ fixture: FlintFixture) -> String {
+            var stream = langLibrary.stream()
+            _ = stream.push(LangText(fixture.program))
+            let result = stream.finish()
+            var store = Store()
+            store.initialize(defaults: result.stateDeclarations, persisted: .empty)
+            let ctx = EvaluationContext(state: store.snapshot, reportError: { _ in })
+            let root = result.evaluateRoot(ctx)
+            return collectElements(named: "Reply", in: root).first?.props["text"]?.stringValue ?? ""
+        }
+
+        #expect(evalReply(FlintFixtures.starterLate) == "running 10 late, sorry")
+        #expect(evalReply(FlintFixtures.starterWhen) == "i can do thu or sat after 7")
+        #expect(evalReply(FlintFixtures.starterSplit) == "₹1,200 each")
     }
 
     @Test("Streaming chunk-by-chunk matches full parse on every fixture with zero errors")
@@ -94,49 +122,79 @@ struct ComponentsTests {
         }
     }
 
-    @Test("Split math and @SplitSummary match exactly and sum to total")
+    @Test("Split math uses largest-remainder rounding and sums exactly to total (Villa & Goa)")
     func splitMathBalancesRemainderAndExclusions() throws {
-        // Goa scenario: 18,400 stays + 6,200 fuel = 24,600; 3 people 2 days, Sam 1 day (total 7 weight)
-        let shares = ["Aniruddh": 2.0, "Riya": 2.0, "Dev": 2.0, "Sam": 1.0]
-        let people = ["Aniruddh", "Riya", "Dev", "Sam"]
-        let computed = FlintSplitMath.compute(total: 24600, people: people, shares: shares)
+        // Villa scenario: 18,400 for 2 nights, 4 people, Sam left after night 1 (weights 2,2,2,1)
+        let villaShares = ["You": 2.0, "Riya": 2.0, "Dev": 2.0, "Sam": 1.0]
+        let people = ["You", "Riya", "Dev", "Sam"]
+        let villaComputed = FlintSplitMath.compute(total: 18400, people: people, shares: villaShares)
+        #expect(villaComputed.reduce(0) { $0 + $1.amount } == 18400)
+        #expect(villaComputed.first(where: { $0.name == "You" })?.amount == 5257)
+        #expect(villaComputed.first(where: { $0.name == "Riya" })?.amount == 5257)
+        #expect(villaComputed.first(where: { $0.name == "Dev" })?.amount == 5257)
+        #expect(villaComputed.first(where: { $0.name == "Sam" })?.amount == 2629)
 
-        let sum = computed.reduce(0) { $0 + $1.amount }
-        #expect(sum == 24600)
-        #expect(computed.first(where: { $0.name == "Sam" })?.amount == 3514)
-        #expect(computed.first(where: { $0.name == "Aniruddh" })?.amount == 7029)
-        #expect(computed.first(where: { $0.name == "Dev" })?.amount == 7029)
-        #expect(computed.first(where: { $0.name == "Riya" })?.amount == 7028)
-
-        // Order-independent remainder assignment: reversed people list produces identical per-person amounts
-        let reversed = FlintSplitMath.compute(total: 24600, people: people.reversed(), shares: shares)
-        for person in computed {
+        // Order-independent remainder assignment
+        let reversed = FlintSplitMath.compute(total: 18400, people: people.reversed(), shares: villaShares)
+        for person in villaComputed {
             #expect(reversed.first(where: { $0.name == person.name })?.amount == person.amount)
         }
 
-        // Excluding Sam redistributes to 3 equal shares of 8,200
+        // Excluding Sam redistributes to 3 shares summing to 18,400 (6134 + 6133 + 6133)
         let excluded = FlintSplitMath.compute(
-            total: 24600,
+            total: 18400,
             people: people,
-            shares: ["Aniruddh": 2.0, "Riya": 2.0, "Dev": 2.0, "Sam": 0.0]
+            shares: ["You": 2.0, "Riya": 2.0, "Dev": 2.0, "Sam": 0.0]
         )
-        #expect(excluded.reduce(0) { $0 + $1.amount } == 24600)
+        #expect(excluded.reduce(0) { $0 + $1.amount } == 18400)
         #expect(excluded.first(where: { $0.name == "Sam" })?.amount == 0)
-        #expect(excluded.first(where: { $0.name == "Aniruddh" })?.amount == 8200)
 
-        // Verify reactive Reply text in Goa fixture uses @SplitSummary cleanly
+        // Verify Villa fixture Reply uses @SplitSummary cleanly and places "You" first
         let langLibrary = try makeLangLibrary()
         var stream = langLibrary.stream()
-        _ = stream.push(LangText(FlintFixtures.goaTripSplit.program))
+        _ = stream.push(LangText(FlintFixtures.villaSplit.program))
         let result = stream.finish()
         var store = Store()
         store.initialize(defaults: result.stateDeclarations, persisted: .empty)
         let ctx = EvaluationContext(state: store.snapshot, reportError: { _ in })
         let root = result.evaluateRoot(ctx)
         let replyText = collectElements(named: "Reply", in: root).first?.props["text"]?.stringValue ?? ""
-        #expect(replyText.contains("₹24,600"))
-        #expect(replyText.contains("Sam ₹3,514"))
-        #expect(replyText.contains("aniruddh@okicici"))
+        #expect(replyText.contains("₹18,400"))
+        #expect(replyText.contains("You ₹5,257"))
+        #expect(replyText.contains("Sam ₹2,629"))
+    }
+
+    @Test("Reply URL parser strips raw URLs into Maps chips while preserving body copy")
+    func replyParserExtractsMapsLinksCleanly() {
+        let raw = "dinner saturday? 8:00 at Toit, indiranagar. 4 of us so far, in? https://maps.google.com/?q=Toit+Indiranagar"
+        let parsed = FlintReplyParser.parse(raw)
+        #expect(parsed.displayBody == "dinner saturday? 8:00 at Toit, indiranagar. 4 of us so far, in?")
+        #expect(!parsed.displayBody.contains("https://"))
+        #expect(parsed.links.count == 1)
+        #expect(parsed.links.first?.label == "Maps")
+        #expect(parsed.links.first?.isMaps == true)
+
+        let googlePlaceRaw = "Saturday 8:30 at Toit https://www.google.com/maps/place/?q=place_id:ChIJ123"
+        let parsedPlace = FlintReplyParser.parse(googlePlaceRaw)
+        #expect(parsedPlace.displayBody == "Saturday 8:30 at Toit")
+        #expect(parsedPlace.links.first?.label == "Maps")
+        #expect(parsedPlace.links.first?.isMaps == true)
+
+        let noLink = FlintReplyParser.parse("running 10 late, sorry")
+        #expect(noLink.displayBody == "running 10 late, sorry")
+        #expect(noLink.links.isEmpty)
+    }
+
+    @Test("State preserver keeps same-named compatible bindings across nudge refinements")
+    func statePreserverRetainsChosenBindings() throws {
+        let previous = #"{"$time":"8:30","$guests":5,"$place":"Toit"}"#
+        let next = try OpenUIState(json: #"{"$time":"8:00","$guests":2,"$budget":"low"}"#)
+        let merged = try #require(FlintStatePreserver.merge(previousJSON: previous, into: next))
+        #expect(merged["$time"]?.stringValue == "8:30")
+        #expect(merged["$guests"]?.numberValue == 5)
+        #expect(merged["$budget"]?.stringValue == "low")
+        // Unrelated keys not present in the new screen are not injected
+        #expect(merged["$place"] == nil)
     }
 
     @Test("Currency formatting and time shifting helpers")
@@ -171,6 +229,9 @@ struct ComponentsTests {
                     let wa = map[a] ?? 0
                     let wb = map[b] ?? 0
                     if abs(wa - wb) > 1e-9 { return wa > wb }
+                    let aIsYou = a.caseInsensitiveCompare("You") == .orderedSame
+                    let bIsYou = b.caseInsensitiveCompare("You") == .orderedSame
+                    if aIsYou != bIsYou { return aIsYou }
                     return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
                 }
                 return .string(FlintSplitMath.summary(total: total, shares: map, orderedPeople: ordered, currency: currency))
