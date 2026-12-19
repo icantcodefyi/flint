@@ -76,6 +76,19 @@ struct EngineRoundTwoTests {
         }
     }
 
+    @Test(arguments: [FlintFieldKind.message, .search, .url])
+    func fieldAwareReplies(field: FlintFieldKind) {
+        let context = FlintContext(surface: .keyboard, draft: "dinner saturday?", field: field)
+        let prompt = FlintPrompt.system(for: context, samples: [])
+        #expect(prompt.contains("Search field: Reply is a bare query") == (field != .message))
+        #expect(prompt.contains("LAST token of Reply") == (field == .message))
+        #expect(prompt.contains("PlaceCard(p.display_name"))
+        #expect(prompt.contains("reply = Reply(sel ? sel.reply_name :") == (field != .message))
+
+        let reply = "Toit, Indiranagar? https://maps.apple.com/?q=Toit"
+        #expect(field.insertionText(reply) == (field == .message ? reply : "Toit, Indiranagar"))
+    }
+
     @Test func tone() {
         let examples = [
             ("dinner saturday?", "all lowercase", false, false),
