@@ -51,28 +51,15 @@ natively, not as a link. Paste the project link once the entry is accepted.
 
 > My iPhone keyboard turns into an app.
 >
-> It's called Flint, and it's my Wildcard entry for Burn The Chat, the OpenUI buildathon. The brief was to stop AI answering with walls of text. I tried doing it inside the chat itself.
+> Type "Dinner Saturday?", tap the spark, and the keyboard becomes a small screen of real places and times. Each tap rewrites your message. You press send, and it's a keyboard again. It works in any app with a text field.
 >
-> You type "Dinner Saturday?" in Messages and tap the spark. The keys fold away and the keyboard becomes a small screen: real places open that night, times, a headcount. Every tap rewrites the message in the text field. Then you press send, and it's a keyboard again.
->
-> Because it's a keyboard, it works anywhere there's a text field. In Apple Maps, the same tap puts just the place name in the search box. In iMessage, the reply can be a poll your friends vote on inside the bubble.
->
-> A few rules I held it to:
->
-> - It reads your draft only when you tap the spark.
-> - It never presses send. The message is always yours.
-> - The model never does the maths. Splits and totals are computed in code.
-> - It's native SwiftUI inside a keyboard extension, with no web view.
->
-> How it works: Claude answers in OpenUI Lang, and the keyboard renders it natively while it streams. Monid supplies the live places, with a hard cost cap of $0.05 per screen. The typing side, swipe included, is built on Hex, an open-source keyboard by anomalyco.
->
-> The code is open, and the 28-second film is below. It's on the Burn The Chat leaderboard until Dec 21.
+> Flint is my Wildcard entry for Burn The Chat, the OpenUI buildathon. Claude answers in OpenUI Lang, Monid finds the places, and the typing is built on Hex.
 >
 > @OpenUI
 > [project link]
 > https://github.com/icantcodefyi/flint
 >
-> Music in the film: "Origami" by Scott Buckley (CC BY 4.0), scottbuckley.com.au
+> Music: "Origami" by Scott Buckley (CC BY 4.0)
 
 ## Three follow-ups
 
