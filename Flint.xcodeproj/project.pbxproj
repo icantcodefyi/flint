@@ -82,6 +82,7 @@
 		9507C3113E33DB168128813B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		96FEFE3F434B7945C4B91198 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		9A8038DA152C54E891733C69 /* FlintMessages.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FlintMessages.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9C9AD469492EC92896CBE98D /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		9ED28CE6CA8D70B6DE443344 /* PlaygroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundView.swift; sourceTree = "<group>"; };
 		CD2F03C75B5683A15D9D7E1D /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		CE2FE88B3DCC162490031823 /* MessagesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViewController.swift; sourceTree = "<group>"; };
@@ -176,6 +177,7 @@
 			isa = PBXGroup;
 			children = (
 				96FEFE3F434B7945C4B91198 /* Base.xcconfig */,
+				9C9AD469492EC92896CBE98D /* Debug.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -477,7 +479,7 @@
 		};
 		6A1EAF22F8359C9178FF97B1 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 96FEFE3F434B7945C4B91198 /* Base.xcconfig */;
+			baseConfigurationReference = 9C9AD469492EC92896CBE98D /* Debug.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
