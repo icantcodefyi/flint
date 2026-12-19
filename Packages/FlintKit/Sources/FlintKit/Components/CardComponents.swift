@@ -257,6 +257,14 @@ struct PlaceRail: View {
     @Environment(\.flintQueryLoading) private var isQueryLoading
     @Environment(\.flintBridge) private var bridge
 
+    static func inlineSource(_ source: String?, inCanvas: Bool) -> String? {
+        guard let source, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        // The canvas attributes live runs from settlements, including for older programs
+        // that explicitly requested this caption. Replay and offline cards have no live run.
+        if inCanvas && source.localizedCaseInsensitiveContains("via Monid") { return nil }
+        return source
+    }
+
     private var isLoadingPlaces: Bool {
         isStreaming || isQueryLoading || openUIQueryLoading
     }
@@ -305,7 +313,7 @@ struct PlaceRail: View {
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.viewAligned)
 
-                if let source, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let source = Self.inlineSource(source, inCanvas: bridge != nil) {
                     SwiftUI.Text(source)
                         .font(.caption2)
                         .foregroundStyle(FlintTheme.labelTertiary)

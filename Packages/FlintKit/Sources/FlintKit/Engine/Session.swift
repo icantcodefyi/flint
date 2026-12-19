@@ -14,6 +14,8 @@ import OpenUI
     var refinement: String?
     var history = [Turn]()
     var tools: ScreenTools?
+    var previousProgress: ToolProgress?
+    var previousSupportsLiveMonidSource = false
 
     func stop(keepingScreen: Bool = false) {
         progress = nil
@@ -94,11 +96,19 @@ extension FlintSession {
             statusLine = ""
             if let previous = conversation.history.last, previous.role == "assistant" {
                 program = previous.content
+                conversation.progress = conversation.previousProgress
+                conversation.previousProgress = nil
+                monidSourceLine = conversation.progress?.sourceLine
+                supportsLiveMonidSource = conversation.previousSupportsLiveMonidSource
                 phase = .done
                 return
             }
             nudges = []
             program = ""
+            monidSourceLine = nil
+            supportsLiveMonidSource = false
+            conversation.previousProgress = nil
+            conversation.previousSupportsLiveMonidSource = false
             phase = .idle
             replyText = ""
             state = OpenUIState([:])
@@ -111,8 +121,12 @@ extension FlintSession {
         conversation.refinement = nil
         conversation.history = []
         conversation.screenID = UUID()
+        conversation.previousProgress = nil
+        conversation.previousSupportsLiveMonidSource = false
         statusLine = ""
         nudges = []
+        monidSourceLine = nil
+        supportsLiveMonidSource = false
         request = ""
         context = nil
         program = ""
@@ -148,11 +162,11 @@ extension FlintSession {
         let replay = isStarter ? nil : try? Recording.load(for: "", program: card.program)
         let live = !isStarter && replay == nil && engine.mode == .live
         let progress = ToolProgress(live: live)
-        conversation.progress = progress
+        supportsLiveMonidSource = live && card.program.contains("monid_run")
         if let replay {
-            conversation.tools = ScreenTools(RecordedTools(tools: replay.tools, observer: observe(progress)))
+            conversation.tools = ScreenTools(RecordedTools(tools: replay.tools, observer: observeTools(progress)))
         } else if live {
-            conversation.tools = ScreenTools(MonidProvider(key: FlintSettings.monidKey, observer: observe(progress)))
+            conversation.tools = ScreenTools(MonidProvider(key: FlintSettings.monidKey, observer: observeTools(progress)))
         }
         remember(title: card.title, subtitle: card.subtitle, id: conversation.screenID)
     }
@@ -167,17 +181,26 @@ extension FlintSession {
         FlintRecents.save(.init(title: title, subtitle: subtitle, program: program, stateJSON: snapshot))
     }
 
-    private func observe(_ progress: ToolProgress) -> ToolObserver {
-        { [weak self] event in
+    func observeTools(_ progress: ToolProgress) -> ToolObserver {
+        conversation.progress = progress
+        return { [weak self] event in
             // Late billing belongs to the original receipt even after cancellation.
             progress.receive(event, request: self?.request ?? "")
             guard let self, self.conversation.progress === progress else { return }
             self.statusLine = progress.status
+            if self.phase == .done {
+                self.monidSourceLine = progress.sourceLine
+            }
         }
     }
 
     private func begin(_ message: String, context: FlintContext, refining: Bool = false) {
+        // The retained screen's provider can finish lookups while a refinement streams.
+        conversation.previousProgress = refining ? conversation.progress : nil
+        conversation.previousSupportsLiveMonidSource = refining && supportsLiveMonidSource
         conversation.stop(keepingScreen: refining)
+        monidSourceLine = nil
+        supportsLiveMonidSource = (engine.mode == .live)
         phase = .thinking
         statusLine = engine.mode == .replay ? "Opening replay" : "Preparing request"
         // Canvas keeps the last completed program dimmed while this slot
@@ -199,8 +222,8 @@ extension FlintSession {
                 if mode == .replay {
                     let recording = try Recording.load(for: lookup)
                     progress = ToolProgress(live: false)
-                    provider = ScreenTools(RecordedTools(tools: recording.tools, observer: self?.observe(progress), timed: true))
-                    buffer.install(provider, progress: progress)
+                    provider = ScreenTools(RecordedTools(tools: recording.tools, observer: self?.observeTools(progress), timed: true))
+                    buffer.install(provider)
                     try await recording.play { try await buffer.append($0) }
                 } else {
                     let samples = FlintSettings.textSamples.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -209,8 +232,8 @@ extension FlintSession {
                     let receipt = FlintReceipt(text: message, context: context, textSamples: samples)
                     receipt.start()
                     progress = ToolProgress(live: true, receipt: receipt)
-                    provider = ScreenTools(MonidProvider(key: FlintSettings.monidKey, observer: self?.observe(progress)))
-                    buffer.install(provider, progress: progress)
+                    provider = ScreenTools(MonidProvider(key: FlintSettings.monidKey, observer: self?.observeTools(progress)))
+                    buffer.install(provider)
                     self?.statusLine = "Request sent"
                     try await Claude.stream(request) { try await buffer.append($0) }
                 }
@@ -227,17 +250,21 @@ extension FlintSession {
                     self.state = details.retaining(self.state)
                 }
                 self.conversation.refinement = nil
+                self.conversation.previousProgress = nil
+                self.conversation.previousSupportsLiveMonidSource = false
                 self.program = finished
                 self.nudges = details.nudges
                 self.conversation.history = turns + [Turn(role: "assistant", content: finished)]
                 self.phase = .done
                 self.statusLine = progress.status.isEmpty ? "Ready" : progress.status
+                self.monidSourceLine = progress.sourceLine
                 self.conversation.task = nil
                 self.remember(title: details.title ?? self.request, subtitle: nil, id: self.conversation.screenID)
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 let failure = error as? EngineFailure ?? (error is URLError ? .offline : .incomplete)
                 self.engineCancel()
+                self.monidSourceLine = nil
                 self.phase = .failed(failure.sentence)
             }
         }
@@ -258,11 +285,10 @@ extension FlintSession {
         self.refining = refining
     }
 
-    func install(_ provider: ScreenTools, progress: ToolProgress) {
+    func install(_ provider: ScreenTools) {
         self.provider = provider
         if refining { session?.conversation.pendingProvider = provider }
         else { session?.conversation.tools = provider }
-        session?.conversation.progress = progress
     }
 
     func append(_ delta: String) async throws {

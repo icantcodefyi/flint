@@ -27,6 +27,12 @@ public final class FlintSession {
     public internal(set) var statusLine: String = ""
     /// Model-written follow-up chips for the current screen ("Cheaper", "Later"), at most three.
     public internal(set) var nudges: [String] = []
+    /// Compact attribution for live Monid runs that settled on this screen ("Google Maps via Monid · $0.004").
+    /// Always `nil` in Replay mode, for bundled starters, while streaming/loading, or when no live run settled.
+    public internal(set) var monidSourceLine: FlintMonidSourceLine?
+    /// True when the current screen can settle a live Monid run (false in Replay mode, starters, and offline cards),
+    /// allowing surfaces to reserve 1-line footer height upfront with zero layout shift.
+    public internal(set) var supportsLiveMonidSource: Bool = false
     public internal(set) var context: FlintContext?
 
     public var isStreaming: Bool { phase == .thinking || phase == .streaming }

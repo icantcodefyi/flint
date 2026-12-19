@@ -36,7 +36,7 @@ actor MonidProvider: OpenUIToolProvider {
             let token = UUID()
             await observer?(.started(token, Lookup(name, arguments)))
             do {
-                let result = try await execute(name, arguments: arguments)
+                let result = try await execute(name, arguments: arguments, token: token)
                 await observer?(.finished(token, result))
                 return result
             } catch {
@@ -55,7 +55,7 @@ actor MonidProvider: OpenUIToolProvider {
         return value
     }
 
-    private func execute(_ name: String, arguments: OpenUIValue) async throws -> OpenUIValue {
+    private func execute(_ name: String, arguments: OpenUIValue, token: UUID) async throws -> OpenUIValue {
         let args = try MonidRows.object(arguments)
         let result: JSONObject
         if name == "monid_discover" {
@@ -103,14 +103,21 @@ actor MonidProvider: OpenUIToolProvider {
                 for section in ["queryParams", "body"] {
                     parameters.merge(input[section] as? JSONObject ?? [:]) { _, value in value }
                 }
+                let providerName = inspected["providerName"] as? String
                 let estimate = try Pricing.quote(inspected["price"], input: parameters)
-                result = try await run(target, input: input, estimate: estimate)
+                result = try await run(target, providerName: providerName, input: input, estimate: estimate, token: token)
             }
         }
         return try OpenUIValue(json: MonidRows.encode(result))
     }
 
-    private func run(_ target: [String: String], input: JSONObject, estimate: Decimal) async throws -> JSONObject {
+    private func run(
+        _ target: [String: String],
+        providerName: String?,
+        input: JSONObject,
+        estimate: Decimal,
+        token: UUID
+    ) async throws -> JSONObject {
         try Task.checkCancellation()
         let cap = try budget.reserve(estimate)
         var payload: JSONObject = target
@@ -134,6 +141,12 @@ actor MonidProvider: OpenUIToolProvider {
               ((response["providerResponse"] as? JSONObject)?["httpStatus"] as? Int ?? 200) < 400 else {
             throw MonidFailure.unavailable
         }
+        await observer?(.settled(token, FlintMonidRun(
+            provider: target["provider"] ?? "",
+            endpoint: target["endpoint"] ?? "",
+            providerName: providerName,
+            costUSD: cost
+        )))
         var receipt: JSONObject = target
         receipt["status"] = "COMPLETED"
         receipt["runId"] = id

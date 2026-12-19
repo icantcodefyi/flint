@@ -53,6 +53,7 @@ struct Screen: View {
     @Environment(\.flintBridge) private var bridge
     @Environment(\.openUIIsStreaming) private var isStreaming
     @Environment(\.flintExpectedBodySlotCount) private var expectedBodySlots
+    @Environment(\.flintReserveSourceFooter) private var reserveSourceFooter
 
     private var bodyChildren: [OpenUIEntry] {
         children.filter { entry in
@@ -117,7 +118,7 @@ struct Screen: View {
                     .environment(\.flintInsidePinnedDock, true)
                     .flintStreamingReveal()
             } else if isStreaming {
-                FlintSkeletonSlots.replyDockSlot()
+                FlintSkeletonSlots.replyDockSlot(reserveSourceFooter: reserveSourceFooter)
             }
         }
         .background(FlintTheme.canvasBackground)

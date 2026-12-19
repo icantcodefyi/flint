@@ -147,6 +147,10 @@ private struct FlintSyncReplyEnabledKey: EnvironmentKey {
     static let defaultValue: Bool = true
 }
 
+private struct FlintReserveSourceFooterKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 private struct FlintStrikeProgressKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
@@ -214,6 +218,11 @@ extension EnvironmentValues {
     var flintSyncReplyEnabled: Bool {
         get { self[FlintSyncReplyEnabledKey.self] }
         set { self[FlintSyncReplyEnabledKey.self] = newValue }
+    }
+
+    var flintReserveSourceFooter: Bool {
+        get { self[FlintReserveSourceFooterKey.self] }
+        set { self[FlintReserveSourceFooterKey.self] = newValue }
     }
 
     public var flintStrikeProgress: CGFloat? {

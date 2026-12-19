@@ -539,6 +539,7 @@ struct Reply: View {
     @Environment(\.flintSessionReplyText) private var sessionReplyText
     @Environment(\.flintSyncReplyEnabled) private var syncReplyEnabled
     @Environment(\.flintSplitInvalid) private var isSplitInvalid
+    @Environment(\.flintReserveSourceFooter) private var reserveSourceFooter
     @Environment(\.openUIIsStreaming) private var isStreaming
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -649,7 +650,7 @@ struct Reply: View {
                     bubble
                         .padding(.horizontal, FlintTheme.Spacing.canvasInset)
                         .padding(.top, 6)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, reserveSourceFooter ? 4 : 8)
                 }
                 .background {
                     if bridge?.surface == .keyboard {

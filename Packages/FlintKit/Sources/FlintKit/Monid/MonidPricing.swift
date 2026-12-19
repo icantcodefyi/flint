@@ -86,6 +86,7 @@ enum Pricing {
 
 struct ScreenBudget {
     private(set) var available: Decimal
+    private(set) var settled: Decimal = 0
     init(limit: Decimal = 0.05) { available = min(limit, 0.05) }
 
     // Reserve the gateway's hard ceiling before suspending. An ambiguous
@@ -102,5 +103,6 @@ struct ScreenBudget {
 
     mutating func settle(cap: Decimal, cost: Decimal) {
         available += cap - cost
+        settled += cost
     }
 }

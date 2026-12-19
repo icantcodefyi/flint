@@ -6,6 +6,7 @@ import OpenUI
 enum ToolEvent: Sendable {
     case started(UUID, Lookup)
     case billed(Decimal)
+    case settled(UUID, FlintMonidRun)
     case finished(UUID, OpenUIValue?)
 }
 
@@ -13,12 +14,14 @@ typealias ToolObserver = @MainActor @Sendable (ToolEvent) -> Void
 
 struct Lookup: Sendable {
     let name: String
+    let provider: String
     let endpoint: String
     let area: String?
     let arguments: String
 
     init(_ name: String, _ args: OpenUIValue) {
         self.name = name
+        provider = args[key: "provider"]?.stringValue ?? ""
         endpoint = args[key: "endpoint"]?.stringValue ?? ""
         let input = args[key: "input"]
         let fields = input?[key: "body"] ?? input
@@ -72,9 +75,15 @@ struct Lookup: Sendable {
 
 @MainActor
 final class ToolProgress {
-    private var pending: [(id: UUID, lookup: Lookup)] = []
+    private var pending: [(id: UUID, lookup: Lookup, run: FlintMonidRun?)] = []
+    private(set) var settledRuns: [FlintMonidRun] = []
     private(set) var summary = ""
     var status: String { pending.last?.lookup.label ?? summary }
+    var isIdle: Bool { pending.isEmpty }
+    var sourceLine: FlintMonidSourceLine? {
+        guard live, pending.isEmpty else { return nil }
+        return FlintMonidSourceLine.make(runs: settledRuns, isLive: live)
+    }
     private var receipt: FlintReceipt?
     private let live: Bool
 
@@ -86,7 +95,7 @@ final class ToolProgress {
     func receive(_ event: ToolEvent, request: String) {
         switch event {
         case let .started(id, lookup):
-            pending.append((id, lookup))
+            pending.append((id, lookup, nil))
             if live && receipt == nil {
                 // A reopened card can make a lookup without calling Claude.
                 receipt = FlintReceipt(text: lookup.arguments, context: nil)
@@ -95,9 +104,15 @@ final class ToolProgress {
             receipt?.record(tool: [lookup.name, lookup.endpoint].filter { !$0.isEmpty }.joined(separator: " "))
         case let .billed(cost):
             receipt?.record(cost: cost)
+        case let .settled(id, run):
+            // Encoding the tool result can still fail after the gateway settles.
+            guard live, let i = pending.firstIndex(where: { $0.id == id }),
+                  pending[i].lookup.name == "monid_run" else { return }
+            pending[i].run = run
         case let .finished(id, result):
             guard let i = pending.firstIndex(where: { $0.id == id }) else { return }
-            let lookup = pending.remove(at: i).lookup
+            let (_, lookup, run) = pending.remove(at: i)
+            if result != nil, let run { settledRuns.append(run) }
             summary = result.map { lookup.summary($0, request: request) } ?? "Couldn’t load live details"
         }
     }

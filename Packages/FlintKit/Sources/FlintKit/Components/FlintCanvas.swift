@@ -79,6 +79,19 @@ public struct FlintCanvas: View {
         session.isStreaming || isQueryLoading
     }
 
+    private var shouldReserveMonidSourceFooter: Bool {
+        session.supportsLiveMonidSource || session.monidSourceLine != nil
+    }
+
+    private var visibleMonidSourceLine: FlintMonidSourceLine? {
+        guard session.phase == .done,
+              !isWorking,
+              !isRefiningInPlace,
+              hasRenderableLiveProgram
+        else { return nil }
+        return session.monidSourceLine
+    }
+
     public var body: some View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-flint-gallery") {
@@ -133,7 +146,12 @@ public struct FlintCanvas: View {
                     liveProgramView(program: session.program, isStreaming: session.isStreaming, syncReplyEnabled: true, bridge: bridge)
                 }
             }
+            .environment(\.flintReserveSourceFooter, shouldReserveMonidSourceFooter)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if shouldReserveMonidSourceFooter {
+                quietMonidSourceFooter(visibleMonidSourceLine)
+            }
         }
         .background(FlintTheme.canvasBackground)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -177,6 +195,43 @@ public struct FlintCanvas: View {
         .padding(.top, 6)
         .padding(.bottom, 2)
         .background(FlintTheme.canvasBackground)
+    }
+
+    private func quietMonidSourceFooter(_ sourceLine: FlintMonidSourceLine?) -> some View {
+        ZStack(alignment: .leading) {
+            // Reserve one Dynamic Type caption line from the start of a live screen
+            // so revealing the settled Monid source never shifts the canvas layout.
+            SwiftUI.Text(" ")
+                .font(.caption)
+                .lineLimit(1)
+                .hidden()
+                .accessibilityHidden(true)
+
+            if let sourceLine {
+                HStack(spacing: 0) {
+                    SwiftUI.Text(sourceLine.sourceText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    if let costText = sourceLine.costText {
+                        SwiftUI.Text(" · \(costText)")
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
+                    }
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(FlintTheme.labelSecondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(sourceLine.accessibilityLabel)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, FlintTheme.Spacing.canvasInset)
+        .padding(.bottom, 6)
+        .background(FlintTheme.canvasBackground)
+        .animation(reduceMotion ? nil : FlintTheme.Motion.subtle, value: sourceLine)
     }
 
     @ViewBuilder
@@ -671,7 +726,7 @@ enum FlintSkeletonSlots {
     }
 
     @ViewBuilder
-    static func replyDockSlot() -> some View {
+    static func replyDockSlot(reserveSourceFooter: Bool = false) -> some View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 10) {
@@ -694,7 +749,7 @@ enum FlintSkeletonSlots {
             }
             .padding(.horizontal, FlintTheme.Spacing.canvasInset)
             .padding(.top, 6)
-            .padding(.bottom, 8)
+            .padding(.bottom, reserveSourceFooter ? 4 : 8)
         }
         .background(FlintTheme.canvasBackground)
         .allowsHitTesting(false)
@@ -706,6 +761,7 @@ enum FlintSkeletonSlots {
 /// No shimmer, no spinners, no bouncing — content fills in place with zero layout jumps.
 struct FlintThinkingPlaceholder: View {
     var bodySlotCount: Int = 3
+    @Environment(\.flintReserveSourceFooter) private var reserveSourceFooter
 
     var body: some View {
         VStack(spacing: 0) {
@@ -722,7 +778,7 @@ struct FlintThinkingPlaceholder: View {
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            FlintSkeletonSlots.replyDockSlot()
+            FlintSkeletonSlots.replyDockSlot(reserveSourceFooter: reserveSourceFooter)
         }
     }
 }
