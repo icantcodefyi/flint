@@ -16,6 +16,7 @@ public struct FlintGallery: View {
     @State private var keyboardFrame: Bool
     @State private var previewMode: PreviewMode
     @State private var mirroredLive: Bool
+    @State private var pendingLink: Bool
     @State private var session = FlintSession(engine: .replay())
     @State private var lastSent: FlintOutgoing?
     @State private var streamTask: Task<Void, Never>?
@@ -24,6 +25,7 @@ public struct FlintGallery: View {
     private let fixtures: [FlintFixture]
     private let initialStreamRatio: Double?
     private let forceLockedPoll: Bool
+    private let quickSplitPeopleOverride: Int?
 
     public init(
         fixtures: [FlintFixture] = FlintFixtures.all,
@@ -32,15 +34,19 @@ public struct FlintGallery: View {
         initialStreamRatio: Double? = nil,
         initialMode: PreviewMode = .rest,
         mirroredLive: Bool = false,
-        forceLockedPoll: Bool = false
+        pendingLink: Bool = false,
+        forceLockedPoll: Bool = false,
+        quickSplitPeopleOverride: Int? = nil
     ) {
         self.fixtures = fixtures
         _selectedIndex = State(initialValue: max(0, min(initialIndex, max(0, fixtures.count - 1))))
         _keyboardFrame = State(initialValue: keyboardFrame)
         _previewMode = State(initialValue: initialMode)
         _mirroredLive = State(initialValue: mirroredLive)
+        _pendingLink = State(initialValue: pendingLink)
         self.initialStreamRatio = initialStreamRatio
         self.forceLockedPoll = forceLockedPoll
+        self.quickSplitPeopleOverride = quickSplitPeopleOverride
     }
 
     private var currentFixture: FlintFixture {
@@ -62,7 +68,7 @@ public struct FlintGallery: View {
                         } label: {
                             SwiftUI.Text(fixture.name)
                                 .font(FlintTheme.Typography.caption.weight(active ? .semibold : .medium))
-                                .foregroundStyle(active ? .white : FlintTheme.labelPrimary)
+                                .foregroundStyle(active ? FlintTheme.onAccent : FlintTheme.labelPrimary)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
                                 .background(active ? FlintTheme.accent : FlintTheme.surfaceSecondary, in: Capsule())
@@ -84,7 +90,7 @@ public struct FlintGallery: View {
                 } label: {
                     Label(isSimulatingStream ? "Streaming" : "Stream", systemImage: "waveform")
                         .font(FlintTheme.Typography.badge)
-                        .foregroundStyle(FlintTheme.accent)
+                        .foregroundStyle(FlintTheme.accentText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(FlintTheme.accentSoft, in: Capsule())
@@ -101,7 +107,7 @@ public struct FlintGallery: View {
                 } label: {
                     SwiftUI.Text(previewMode.rawValue)
                         .font(FlintTheme.Typography.badge)
-                        .foregroundStyle(previewMode == .rest ? FlintTheme.labelSecondary : FlintTheme.accent)
+                        .foregroundStyle(previewMode == .rest ? FlintTheme.labelSecondary : FlintTheme.accentText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(previewMode == .rest ? FlintTheme.surfaceSecondary : FlintTheme.accentSoft, in: Capsule())
@@ -114,7 +120,7 @@ public struct FlintGallery: View {
                 } label: {
                     SwiftUI.Text(mirroredLive ? "Done" : "Insert")
                         .font(FlintTheme.Typography.badge)
-                        .foregroundStyle(mirroredLive ? FlintTheme.accent : FlintTheme.labelSecondary)
+                        .foregroundStyle(mirroredLive ? FlintTheme.accentText : FlintTheme.labelSecondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(mirroredLive ? FlintTheme.accentSoft : FlintTheme.surfaceSecondary, in: Capsule())
@@ -167,7 +173,7 @@ public struct FlintGallery: View {
                                 Spacer(minLength: 44)
                                 SwiftUI.Text(FlintReplyParser.parse(lastSent.text).displayBody)
                                     .font(FlintTheme.Typography.body)
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(FlintTheme.onAccent)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
                                     .background(FlintTheme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -185,6 +191,7 @@ public struct FlintGallery: View {
                             }
                         }
                         .flintReplyMirroredLive(mirroredLive)
+                        .flintReplyPendingLink(pendingLink)
                         .frame(maxWidth: 390)
                         .frame(height: 430)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -203,6 +210,7 @@ public struct FlintGallery: View {
                         }
                     }
                     .flintReplyMirroredLive(mirroredLive)
+                    .flintReplyPendingLink(pendingLink)
                 }
             }
         }
@@ -251,6 +259,9 @@ public struct FlintGallery: View {
             if forceLockedPoll && fixture.id == "dinner-poll" {
                 program = program.replacingOccurrences(of: "$locked = \"\"", with: "$locked = \"8:30\"")
             }
+            if let people = quickSplitPeopleOverride, fixture.id == "starter-split" {
+                program = program.replacingOccurrences(of: "$people = 4", with: "$people = \(people)")
+            }
             session.program = program
             session.statusLine = fixture.statusLine
             session.phase = .done
@@ -265,16 +276,14 @@ public struct FlintGallery: View {
             session.reset()
             session.request = "midstream-preview"
             session.context = FlintContext(surface: .keyboard, draft: fixture.prompt, place: "Indiranagar, Bengaluru")
-            // Mid-stream Moment 1: title + 3 card outlines + working time chips + stepper while places load
+            // Mid-stream Moment 1: Screen title parsed, rail query still loading, remaining controls + Reply still streaming
+            // (verifies every skeleton slot stays visible at its final position instead of vanishing mid-stream).
             session.program = #"""
             root = Screen("Dinner Saturday", [rail, timeRow, guestsRow, reply])
             $place = ""
             $time = "8:00"
-            $guests = 4
             rail = PlaceRail([], $place)
             timeRow = Choices(["7:30", "8:00", "8:30", "9:00"], $time, false, "Time")
-            guestsRow = Stepper("People", $guests, 1, 10, 1)
-            reply = Reply("dinner saturday? " + $time + " for " + $guests + ", in?", "Insert")
             """#
             session.statusLine = "Looking near Indiranagar"
             session.phase = .streaming
@@ -285,7 +294,7 @@ public struct FlintGallery: View {
         case .failure:
             session.program = ""
             session.statusLine = ""
-            session.phase = .failed("Couldn't reach Flint. Your draft is untouched.")
+            session.phase = .failed("Couldn’t reach Flint. Your draft is untouched.")
         }
     }
 
@@ -360,6 +369,19 @@ struct FlintGalleryLaunchView: View {
         ProcessInfo.processInfo.arguments.contains("-flint-mirrored")
     }
 
+    private var pendingLink: Bool {
+        ProcessInfo.processInfo.arguments.contains("-flint-pending-link")
+    }
+
+    private var quickSplitPeopleOverride: Int? {
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-flint-people"), idx + 1 < args.count,
+           let parsed = Int(args[idx + 1]) {
+            return parsed
+        }
+        return nil
+    }
+
     private var forceLockedPoll: Bool {
         ProcessInfo.processInfo.arguments.contains("-flint-locked")
     }
@@ -378,7 +400,9 @@ struct FlintGalleryLaunchView: View {
             initialStreamRatio: streamRatio,
             initialMode: initialMode,
             mirroredLive: mirroredLive,
-            forceLockedPoll: forceLockedPoll
+            pendingLink: pendingLink,
+            forceLockedPoll: forceLockedPoll,
+            quickSplitPeopleOverride: quickSplitPeopleOverride
         )
         .preferredColorScheme(forcedColorScheme)
     }

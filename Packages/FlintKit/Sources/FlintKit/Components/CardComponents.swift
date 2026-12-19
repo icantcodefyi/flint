@@ -4,8 +4,8 @@ import SwiftUI
 // MARK: - PlaceCard
 
 /// Compact Apple Maps–style place card for restaurants, cafes, or venues.
-/// Pass short category (no street address clutter), rating, relative price tier (never a rupee figure),
-/// optional distance, Maps URL, and Saturday/day hours. Tap selects via onSelect or enclosing PlaceRail $selected.
+/// Pass clean display name, short category (no street address clutter), rating, relative price tier (never a rupee figure),
+/// optional distance, Maps URL, Saturday/day hours, and optional locality `area`. Tap selects via onSelect or enclosing PlaceRail $selected.
 @OpenUIComponent
 struct PlaceCard: View {
     var name: String
@@ -18,6 +18,7 @@ struct PlaceCard: View {
     var selected: Bool?
     var onSelect: OpenUIActionPlan?
     var hours: String?
+    var area: String?
 
     @Environment(\.flintPlaceRailContext) private var railContext
     @Environment(\.flintBridge) private var bridge
@@ -33,8 +34,17 @@ struct PlaceCard: View {
 
     private var isInRail: Bool { railContext != nil }
 
-    /// Strips noisy raw street addresses if a legacy program passed `street` into the 2nd positional arg.
+    private var cleanArea: String? {
+        guard let raw = area?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        return raw
+    }
+
+    /// Strips noisy raw street addresses and trims a redundant trailing "restaurant" suffix so categories stay crisp.
     private var cleanCategory: String? {
+        Self.cleanedCategory(category)
+    }
+
+    nonisolated static func cleanedCategory(_ category: String?) -> String? {
         guard let raw = category?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
         let lower = raw.lowercased()
         let commaCount = raw.filter { $0 == "," }.count
@@ -48,7 +58,24 @@ struct PlaceCard: View {
             || lower.contains("stage")
             || lower.contains("main,")
         if looksLikeStreetAddress { return nil }
+
+        // Trim redundant trailing "restaurant" / "restaurants" when a cuisine or style precedes it
+        // (e.g. "South Indian restaurant" -> "South Indian", "Rajasthani restaurant" -> "Rajasthani").
+        for suffix in [" restaurants", " restaurant"] {
+            if lower.hasSuffix(suffix) {
+                let prefix = String(raw.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !prefix.isEmpty {
+                    return prefix
+                }
+            }
+        }
         return raw
+    }
+
+    /// Secondary line leading metadata: shows verified locality `area` when provided (e.g. "Indira Nagar · ★ 4.5"),
+    /// falling back to the cleaned category (e.g. "South Indian · ★ 4.4").
+    private var primaryMeta: String? {
+        cleanArea ?? cleanCategory
     }
 
     private var cleanHours: String? {
@@ -86,25 +113,27 @@ struct PlaceCard: View {
                     Spacer(minLength: 4)
 
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelTertiary.opacity(0.6))
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelTertiary.opacity(0.75))
                         .padding(.top, 1)
                 }
 
-                // Category · Rating · Price tier
+                // Area or Category · Rating · Price tier (rating & price keep priority; category shortens gracefully)
                 HStack(spacing: 4) {
-                    if let cleanCategory {
-                        SwiftUI.Text(cleanCategory)
+                    if let primaryMeta {
+                        SwiftUI.Text(primaryMeta)
                             .font(FlintTheme.Typography.caption)
                             .foregroundStyle(FlintTheme.labelSecondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.88)
+                            .truncationMode(.tail)
                     }
 
                     if let rating {
-                        if cleanCategory != nil { dot }
+                        if primaryMeta != nil { dot }
                         HStack(spacing: 2) {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.caption2.weight(.semibold))
                                 .foregroundStyle(FlintTheme.warning)
                             SwiftUI.Text(String(format: "%.1f", rating))
                                 .font(FlintTheme.Typography.caption)
@@ -112,16 +141,18 @@ struct PlaceCard: View {
                                 .foregroundStyle(FlintTheme.labelPrimary)
                         }
                         .fixedSize()
+                        .layoutPriority(1)
                     }
 
                     if let price, !price.isEmpty {
-                        if cleanCategory != nil || rating != nil { dot }
+                        if primaryMeta != nil || rating != nil { dot }
                         SwiftUI.Text(price)
                             .font(FlintTheme.Typography.caption)
                             .monospacedDigit()
                             .foregroundStyle(FlintTheme.labelSecondary)
                             .lineLimit(1)
                             .fixedSize()
+                            .layoutPriority(1)
                     }
                 }
 
@@ -156,7 +187,7 @@ struct PlaceCard: View {
                         SwiftUI.Text(distance)
                             .font(FlintTheme.Typography.badge)
                             .monospacedDigit()
-                            .foregroundStyle(FlintTheme.labelTertiary)
+                            .foregroundStyle(FlintTheme.labelSecondary)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -168,19 +199,22 @@ struct PlaceCard: View {
                             FlintHaptics.lightTap()
                             bridge?.openURL(url)
                         } label: {
-                            Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(FlintTheme.accent)
-                                .frame(width: 24, height: 24)
+                            Image(systemName: "map.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(FlintTheme.accentText)
+                                .frame(width: 26, height: 26)
                                 .background(FlintTheme.accentSoft, in: Circle())
+                                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: 32, alignment: .trailing)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(FlintPressButtonStyle(pressedScale: 0.90))
+                        .padding(.vertical, -4)
                         .accessibilityLabel("Open \(name) in Maps")
                     }
                 }
             }
-            .frame(width: isInRail ? 196 : nil, alignment: .leading)
-            .frame(maxWidth: isInRail ? 196 : .infinity, minHeight: 82, alignment: .topLeading)
+            .frame(width: isInRail ? 210 : nil, alignment: .leading)
+            .frame(maxWidth: isInRail ? 210 : .infinity, minHeight: 82, alignment: .topLeading)
             .flintCard(selected: isSelected, radius: FlintTheme.Radius.card, padding: 10)
             .contentShape(RoundedRectangle(cornerRadius: FlintTheme.Radius.card, style: .continuous))
         }
@@ -215,8 +249,13 @@ struct PlaceRail: View {
     var source: String? = "Google Maps via Monid"
 
     @Environment(\.openUIIsStreaming) private var isStreaming
+    @Environment(\.openUIQueryLoading) private var openUIQueryLoading
     @Environment(\.flintQueryLoading) private var isQueryLoading
     @Environment(\.flintBridge) private var bridge
+
+    private var isLoadingPlaces: Bool {
+        isStreaming || isQueryLoading || openUIQueryLoading
+    }
 
     private var resolvedEmptyMessage: String {
         if let emptyMessage, !emptyMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -232,8 +271,8 @@ struct PlaceRail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if cards.isEmpty {
-                if isStreaming || isQueryLoading {
-                    skeletonRail
+                if isLoadingPlaces {
+                    FlintSkeletonSlots.railSlot(cardWidth: 210, cardHeight: 102)
                 } else {
                     FlintEmptyResultCard(
                         message: resolvedEmptyMessage,
@@ -264,26 +303,12 @@ struct PlaceRail: View {
 
                 if let source, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     SwiftUI.Text(source)
-                        .font(.system(size: 10.5, weight: .regular))
+                        .font(.caption2)
                         .foregroundStyle(FlintTheme.labelTertiary)
                         .padding(.horizontal, FlintTheme.Spacing.canvasInset)
                 }
             }
         }
-    }
-
-    private var skeletonRail: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(0..<3, id: \.self) { _ in
-                    FlintSkeletonPlaceCard(width: 196, height: 102)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .contentMargins(.horizontal, FlintTheme.Spacing.canvasInset, for: .scrollContent)
-        .scrollIndicators(.hidden)
-        .allowsHitTesting(false)
     }
 }
 
@@ -309,8 +334,13 @@ struct OptionRail: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openUIIsStreaming) private var isStreaming
+    @Environment(\.openUIQueryLoading) private var openUIQueryLoading
     @Environment(\.flintQueryLoading) private var isQueryLoading
     @Environment(\.flintBridge) private var bridge
+
+    private var isLoadingItems: Bool {
+        isStreaming || isQueryLoading || openUIQueryLoading
+    }
 
     private var hasAnyImage: Bool {
         items.contains { item in
@@ -323,18 +353,8 @@ struct OptionRail: View {
 
     var body: some View {
         if items.isEmpty {
-            if isStreaming || isQueryLoading {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(0..<3, id: \.self) { _ in
-                            FlintSkeletonPlaceCard(width: 164, height: 102)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .contentMargins(.horizontal, FlintTheme.Spacing.canvasInset, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .allowsHitTesting(false)
+            if isLoadingItems {
+                FlintSkeletonSlots.railSlot(cardWidth: 164, cardHeight: 102)
             } else {
                 FlintEmptyResultCard(
                     message: "No matching options found.",
@@ -391,7 +411,7 @@ struct OptionRail: View {
                         if let rating = item.rating {
                             HStack(spacing: 2) {
                                 Image(systemName: "star.fill")
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.caption2.weight(.bold))
                                     .foregroundStyle(FlintTheme.warning)
                                 SwiftUI.Text(String(format: "%.1f", rating))
                                     .font(FlintTheme.Typography.badge)
@@ -400,7 +420,7 @@ struct OptionRail: View {
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .background(.black.opacity(0.68), in: Capsule())
+                            .background(.black.opacity(0.72), in: Capsule())
                             .padding(5)
                         }
                     }
@@ -419,7 +439,7 @@ struct OptionRail: View {
 
                         if isSelected {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(FlintTheme.accent)
                         }
                     }
@@ -434,7 +454,7 @@ struct OptionRail: View {
                     if !hasAnyImage, let rating = item.rating {
                         HStack(spacing: 3) {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.caption2.weight(.semibold))
                                 .foregroundStyle(FlintTheme.warning)
                             SwiftUI.Text(String(format: "%.1f", rating))
                                 .font(FlintTheme.Typography.caption)
@@ -447,7 +467,7 @@ struct OptionRail: View {
                         SwiftUI.Text(badge)
                             .font(FlintTheme.Typography.badge)
                             .monospacedDigit()
-                            .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelSecondary)
+                            .foregroundStyle(isSelected ? FlintTheme.accentText : FlintTheme.labelSecondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
                             .background(
@@ -459,7 +479,7 @@ struct OptionRail: View {
                         SwiftUI.Text(detail)
                             .font(FlintTheme.Typography.badge)
                             .monospacedDigit()
-                            .foregroundStyle(FlintTheme.labelTertiary)
+                            .foregroundStyle(FlintTheme.labelSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -612,7 +632,7 @@ struct Poll: View {
 
                             HStack(spacing: 10) {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 18, weight: .medium))
+                                    .font(.body.weight(.medium))
                                     .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelTertiary)
 
                                 VStack(alignment: .leading, spacing: 1) {
@@ -633,9 +653,9 @@ struct Poll: View {
 
                                 if isSelected {
                                     SwiftUI.Text("You")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(FlintTheme.accent)
-                                        .padding(.horizontal, 6.5)
+                                        .font(FlintTheme.Typography.badge)
+                                        .foregroundStyle(FlintTheme.accentText)
+                                        .padding(.horizontal, 7)
                                         .padding(.vertical, 2.5)
                                         .background(FlintTheme.accentSoft, in: Capsule())
                                 }
@@ -643,14 +663,14 @@ struct Poll: View {
                                 if count > 0 {
                                     SwiftUI.Text("\(count)")
                                         .font(FlintTheme.Typography.numeric)
-                                        .foregroundStyle(isSelected ? FlintTheme.accent : FlintTheme.labelSecondary)
+                                        .foregroundStyle(isSelected ? FlintTheme.accentText : FlintTheme.labelSecondary)
                                         .contentTransition(.numericText())
                                         .frame(minWidth: 16, alignment: .trailing)
                                 }
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .frame(minHeight: 42)
+                            .frame(minHeight: FlintTheme.Spacing.minTouchTarget)
                         }
                         .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
@@ -684,12 +704,12 @@ struct Poll: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.caption.weight(.semibold))
                         SwiftUI.Text("Lock \(winner.label)")
                             .font(.system(.subheadline, design: .default, weight: .semibold))
                     }
-                    .foregroundStyle(FlintTheme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .foregroundStyle(FlintTheme.accentText)
+                    .frame(maxWidth: .infinity, minHeight: FlintTheme.Spacing.minTouchTarget)
                     .background(FlintTheme.accentSoft, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous)
@@ -714,11 +734,11 @@ struct Poll: View {
             HStack(spacing: 6) {
                 HStack(spacing: 4) {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.caption2.weight(.bold))
                     SwiftUI.Text("Plan locked")
                         .font(FlintTheme.Typography.badge)
                 }
-                .foregroundStyle(FlintTheme.accent)
+                .foregroundStyle(FlintTheme.accentText)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(FlintTheme.accentSoft, in: Capsule())
@@ -729,7 +749,7 @@ struct Poll: View {
                     SwiftUI.Text(tallyCaption)
                         .font(FlintTheme.Typography.caption)
                         .monospacedDigit()
-                        .foregroundStyle(FlintTheme.labelTertiary)
+                        .foregroundStyle(FlintTheme.labelSecondary)
                 }
             }
 
@@ -755,17 +775,17 @@ struct Poll: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "map.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(FlintTheme.accent)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(FlintTheme.accentText)
                         SwiftUI.Text("Open in Maps")
                             .font(FlintTheme.Typography.bodyMedium)
-                            .foregroundStyle(FlintTheme.accent)
+                            .foregroundStyle(FlintTheme.accentText)
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(FlintTheme.labelTertiary)
                     }
-                    .frame(minHeight: 36)
+                    .frame(minHeight: FlintTheme.Spacing.minTouchTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(FlintPressButtonStyle(pressedScale: 0.985))
@@ -825,13 +845,15 @@ struct FlintEmptyResultCard: View {
                     SwiftUI.Text(nudgeLabel)
                         .font(.system(.caption, design: .default, weight: .semibold))
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.caption2.weight(.bold))
                 }
-                .foregroundStyle(FlintTheme.accent)
-                .padding(.horizontal, 11)
+                .foregroundStyle(FlintTheme.accentText)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .frame(minHeight: 32)
+                .frame(minHeight: 34)
                 .background(FlintTheme.accentSoft, in: Capsule())
+                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                .contentShape(Rectangle())
             }
             .buttonStyle(FlintPressButtonStyle(pressedScale: 0.95))
             .accessibilityLabel("Refine: \(nudgeLabel)")

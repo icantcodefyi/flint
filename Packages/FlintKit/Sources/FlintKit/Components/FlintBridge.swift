@@ -38,32 +38,37 @@ public struct FlintPollLockHandler: Sendable {
 
 // MARK: - Internal Canvas Bridge
 
-/// Internal bridge installed by `FlintCanvas` so `Screen`, `Reply`, `Nudges`, `PlaceRail`, and `Poll`
-/// coordinate reply text syncing, Send/Done actions, nudge follow-ups, and external URL opening.
+/// Internal bridge installed by `FlintCanvas` so `Screen`, `Reply`, `Nudges`, `PlaceRail`, `Split`, and `Poll`
+/// coordinate reply text syncing, Send/Done actions, split validity, nudge follow-ups, and external URL opening.
 @MainActor
 final class FlintCanvasBridge {
     private let onReplyChange: (String) -> Void
     private let onSendRequest: (_ text: String, _ title: String, _ subtitle: String?) -> Void
     private let onOpenExternalURL: (URL) -> Void
     private let onNudgeRequest: (String) -> Void
+    private let onSplitValidityChange: (Bool) -> Void
+    private let onScreenMounted: () -> Void
 
     private(set) var screenTitle: String = "Flint"
     private(set) var screenSubtitle: String?
     var surface: FlintSurface = .app
     var contextPlace: String?
     var isQueryLoading: Bool = false
-    private var lastSyncedReply: String?
 
     init(
         onReplyChange: @escaping (String) -> Void,
         onSendRequest: @escaping (_ text: String, _ title: String, _ subtitle: String?) -> Void,
         onOpenExternalURL: @escaping (URL) -> Void,
-        onNudgeRequest: @escaping (String) -> Void
+        onNudgeRequest: @escaping (String) -> Void,
+        onSplitValidityChange: @escaping (Bool) -> Void = { _ in },
+        onScreenMounted: @escaping () -> Void = {}
     ) {
         self.onReplyChange = onReplyChange
         self.onSendRequest = onSendRequest
         self.onOpenExternalURL = onOpenExternalURL
         self.onNudgeRequest = onNudgeRequest
+        self.onSplitValidityChange = onSplitValidityChange
+        self.onScreenMounted = onScreenMounted
     }
 
     func updateScreen(title: String, subtitle: String?) {
@@ -71,14 +76,16 @@ final class FlintCanvasBridge {
         screenSubtitle = subtitle
     }
 
-    func syncReply(_ text: String) {
-        guard lastSyncedReply != text else { return }
-        lastSyncedReply = text
-        onReplyChange(text)
+    func markScreenMounted() {
+        onScreenMounted()
     }
 
-    func resetLastSyncedReply() {
-        lastSyncedReply = nil
+    func setSplitValid(_ valid: Bool) {
+        onSplitValidityChange(valid)
+    }
+
+    func syncReply(_ text: String) {
+        onReplyChange(text)
     }
 
     func send(text: String, cardTitle: String?, cardSubtitle: String?) {
@@ -124,11 +131,35 @@ private struct FlintQueryLoadingKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
+private struct FlintSessionReplyTextKey: EnvironmentKey {
+    static let defaultValue: String = ""
+}
+
+private struct FlintExpectedBodySlotCountKey: EnvironmentKey {
+    static let defaultValue: Int = 3
+}
+
+private struct FlintSplitInvalidKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct FlintSyncReplyEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
 private struct FlintStrikeProgressKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
 private struct FlintReplyMirroredLiveKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct FlintReplyLabelKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+private struct FlintReplyPendingLinkKey: EnvironmentKey {
     static let defaultValue: Bool = false
 }
 
@@ -165,6 +196,26 @@ extension EnvironmentValues {
         set { self[FlintQueryLoadingKey.self] = newValue }
     }
 
+    var flintSessionReplyText: String {
+        get { self[FlintSessionReplyTextKey.self] }
+        set { self[FlintSessionReplyTextKey.self] = newValue }
+    }
+
+    var flintExpectedBodySlotCount: Int {
+        get { self[FlintExpectedBodySlotCountKey.self] }
+        set { self[FlintExpectedBodySlotCountKey.self] = newValue }
+    }
+
+    var flintSplitInvalid: Bool {
+        get { self[FlintSplitInvalidKey.self] }
+        set { self[FlintSplitInvalidKey.self] = newValue }
+    }
+
+    var flintSyncReplyEnabled: Bool {
+        get { self[FlintSyncReplyEnabledKey.self] }
+        set { self[FlintSyncReplyEnabledKey.self] = newValue }
+    }
+
     public var flintStrikeProgress: CGFloat? {
         get { self[FlintStrikeProgressKey.self] }
         set { self[FlintStrikeProgressKey.self] = newValue }
@@ -173,6 +224,16 @@ extension EnvironmentValues {
     public var flintReplyMirroredLive: Bool {
         get { self[FlintReplyMirroredLiveKey.self] }
         set { self[FlintReplyMirroredLiveKey.self] = newValue }
+    }
+
+    public var flintReplyLabel: String? {
+        get { self[FlintReplyLabelKey.self] }
+        set { self[FlintReplyLabelKey.self] = newValue }
+    }
+
+    public var flintReplyPendingLink: Bool {
+        get { self[FlintReplyPendingLinkKey.self] }
+        set { self[FlintReplyPendingLinkKey.self] = newValue }
     }
 
     public var flintHideStatusLine: Bool {
@@ -204,6 +265,18 @@ public extension View {
     /// switching its primary button from `Insert` to `Done`.
     func flintReplyMirroredLive(_ isMirrored: Bool) -> some View {
         environment(\.flintReplyMirroredLive, isMirrored)
+    }
+
+    /// Overrides the `Reply` component's primary button label (taking precedence over generated `sendLabel`
+    /// and surface defaults), e.g. `"Add reply"` or `"Add poll"` on Messages.
+    func flintReplyLabel(_ label: String?) -> some View {
+        environment(\.flintReplyLabel, label)
+    }
+
+    /// Signals to `Reply` on the keyboard surface that a trailing Maps link is pending explicit commit,
+    /// updating the live-mirrored primary button from `"Done"` to `"Done · Add Maps"`.
+    func flintReplyPendingLink(_ pending: Bool) -> some View {
+        environment(\.flintReplyPendingLink, pending)
     }
 
     /// Hides the canvas's internal quiet status header when the host surface (e.g. Keyboard top bar)

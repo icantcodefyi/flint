@@ -14,6 +14,32 @@ enum MonidRows {
         return object
     }
 
+    /// Keep name and URL intact for selection and Reply. A branch suffix
+    /// must match a whole locality, allowing "Indiranagar" vs "Indira Nagar".
+    static func place(_ row: JSONObject, location: String? = nil) -> JSONObject {
+        guard let name = row["name"] as? String else { return row }
+        var result = row
+        result["display_name"] = name
+        result["area"] = nil
+        guard let separator = [" - ", " – ", " — ", " | ", ", "]
+            .compactMap({ name.range(of: $0, options: .backwards) })
+            .max(by: { $0.lowerBound < $1.lowerBound }) else { return result }
+        let title = name[..<separator.lowerBound].trimmingCharacters(in: .whitespaces)
+        let area = name[separator.upperBound...].trimmingCharacters(in: .whitespaces)
+        func normalized(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace } }
+        var localities = ["locality", "neighborhood", "city", "area"].compactMap { row[$0] as? String }
+        // A street, cuisine or brand in the address alone is not a locality.
+        if let address = row["address"] as? String, let location {
+            let requested = Set(location.components(separatedBy: ",").map(normalized))
+            localities += address.components(separatedBy: ",").filter { requested.contains(normalized($0)) }
+        }
+        guard !title.isEmpty, area.contains(where: \.isLetter),
+              localities.contains(where: { normalized($0) == normalized(area) }) else { return result }
+        result["display_name"] = title
+        result["area"] = area
+        return result
+    }
+
     static func flatten(_ value: Any) -> JSONObject {
         guard let item = value as? JSONObject else { return ["value": cell(value)] }
         var row = JSONObject()

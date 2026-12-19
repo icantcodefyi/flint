@@ -177,6 +177,18 @@ struct CardVotes {
         return true
     }
 
+    // Staging a session update must never commit a vote or lock to the original.
+    func proposing(_ choice: String, by participant: UUID, locking: Bool, selection: String?) -> Self? {
+        var draft = self
+        if locking {
+            if let selection, poll?.options.contains(selection) == true {
+                draft.record(selection, for: participant)
+            }
+            guard draft.lock(choice, by: participant) else { return nil }
+        } else if !draft.record(choice, for: participant) { return nil }
+        return draft
+    }
+
     var totals: [(String, Int)] {
         Dictionary(grouping: byParticipant.values, by: { $0 }).map { ($0.key, $0.value.count) }
             .sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
@@ -195,6 +207,17 @@ struct CardVotes {
         let json = try JSONSerialization.data(withJSONObject: state, options: [.sortedKeys, .withoutEscapingSlashes])
         result.stateJSON = String(decoding: json, as: UTF8.self)
         return result
+    }
+}
+
+enum MessageAction: String {
+    case timePoll = "Create time poll"
+    case vote = "Add vote"
+    case reply = "Add reply"
+    case invitation = "Add poll"
+
+    static func bottom(nativePoll: Bool) -> Self {
+        nativePoll ? .invitation : .reply
     }
 }
 
@@ -334,6 +357,10 @@ private final class Composer {
     var openTestPoll: (() -> Void)?
     #endif
 
+    var bottomAction: MessageAction {
+        .bottom(nativePoll: screenPoll?.nativePoll == true)
+    }
+
     func updatePoll() {
         guard selected == nil, session.phase == .done,
               session.program.contains("Poll") || session.program.contains("PlaceRail") else {
@@ -375,7 +402,7 @@ private struct ComposerView: View {
     let vote: (String) -> Void
     let lock: (String) -> Void
     @ScaledMetric(relativeTo: .body) private var starterHeight: CGFloat = 254
-    @ScaledMetric(relativeTo: .body) private var dinnerHeight: CGFloat = 458
+    @ScaledMetric(relativeTo: .body) private var dinnerHeight: CGFloat = 534
     @ScaledMetric(relativeTo: .body) private var movieHeight: CGFloat = 590
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -386,6 +413,7 @@ private struct ComposerView: View {
             if model.showingCard {
                 if !model.isStarter || model.expanded { header }
                 FlintCanvas(session: model.session, onSend: insert)
+                    .flintReplyLabel(model.bottomAction.rawValue)
                     .flintPollContext(pollContext)
                     .onFlintPollLock(lock)
                     .id(ObjectIdentifier(model.session))
@@ -455,11 +483,11 @@ private struct ComposerView: View {
             }
             Spacer()
             if let screen = model.screenPoll, screen.isTime {
-                Button("Poll times") { invite(screen) }.frame(minHeight: 44)
+                Button(MessageAction.timePoll.rawValue) { invite(screen) }.frame(minHeight: 44)
             } else if model.votes.poll != nil, model.votes.locked == nil {
                 let selection = model.session.state["$vote"]?.stringValue ?? ""
                 let previous = model.participant.flatMap { model.votes.byParticipant[$0.uuidString] }
-                Button("Send vote") { vote(selection) }
+                Button(MessageAction.vote.rawValue) { vote(selection) }
                     .frame(minHeight: 44)
                     .disabled(selection.isEmpty || selection == previous)
                     .opacity(selection.isEmpty || selection == previous ? 0.4 : 1)
@@ -702,7 +730,7 @@ final class MessagesViewController: MSMessagesAppViewController {
         model.error = nil
     }
 
-    private func restore(_ message: MSMessage) {
+    private func restore(_ message: MSMessage, present: Bool = true) {
         let sameSession = message.session != nil && model.selected?.session == message.session
         let previous = sameSession ? model.votes : CardVotes()
         reset()
@@ -714,9 +742,12 @@ final class MessagesViewController: MSMessagesAppViewController {
             // Opening a message must never start a paid query on the recipient's key.
             model.session = FlintSession(engine: .replay())
             model.card = card
-            model.session.open(try model.votes.applying(to: card, for: model.participant))
+            // A participant identifier does not prove this device created a URL.
+            let restored = try model.votes.applying(to: card, for: model.participant)
+            model.session.open(restored, surface: .messages, trusted: false)
             model.selected = message
             model.showingCard = true
+            guard present else { return }
             if model.votes.locked != nil {
                 if model.expanded { requestPresentationStyle(.compact) }
             } else if !model.expanded {
@@ -731,7 +762,11 @@ final class MessagesViewController: MSMessagesAppViewController {
         if !model.expanded { requestPresentationStyle(.expanded) }
         model.editing = false
         model.showingCard = true
+        #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
+        model.session = FlintSession(engine: .replay())
+        #else
         model.session = FlintSession(engine: (FlintSettings.replayMode || FlintSettings.anthropicKey.isEmpty) ? .replay() : .live())
+        #endif
         let place = FlintSettings.placeLabel
         model.session.ask(request, context: FlintContext(surface: .messages, draft: request,
                           hostApp: "Messages", place: place.isEmpty ? nil : place))
@@ -750,7 +785,7 @@ final class MessagesViewController: MSMessagesAppViewController {
         model.editing = false
         model.showingCard = true
         model.session = FlintSession(engine: .replay())
-        model.session.open(card)
+        model.session.open(card, surface: .messages, trusted: true)
     }
 
     private func invite(_ screen: ScreenPoll) {
@@ -773,22 +808,17 @@ final class MessagesViewController: MSMessagesAppViewController {
         guard let card = model.card, let participant = model.participant,
               let poll = model.votes.poll, model.votes.locked == nil,
               poll.options.contains(choice), model.selected?.session != nil else { return }
-        var votes = model.votes
-        // A sender may confirm their own new selection and the plan in one tap.
-        if locking {
-            if let selection = model.session.state["$vote"]?.stringValue, poll.options.contains(selection) {
-                votes.record(selection, for: participant)
-            }
-            guard votes.lock(choice, by: participant) else { return }
-        } else if !votes.record(choice, for: participant) { return }
+        let selection = model.session.state["$vote"]?.stringValue
+        guard let votes = model.votes.proposing(choice, by: participant, locking: locking,
+                                                selection: selection) else { return }
         let action = locking ? "locked" : "voted"
         let caption = "$\(participant.uuidString) \(action) \(choice)"
         let summary = locking ? poll.plan(choice, card: card) : "\(votes.byParticipant.count) of \(poll.people) voted"
-        deliver(card, caption: caption, summary: summary, votes: votes, send: true)
+        deliver(card, caption: caption, summary: summary, votes: votes)
     }
 
     private func insert(_ outgoing: FlintOutgoing) {
-        if let screen = model.screenPoll, screen.nativePoll {
+        if model.bottomAction == .invitation, let screen = model.screenPoll {
             invite(screen)
             return
         }
@@ -800,17 +830,18 @@ final class MessagesViewController: MSMessagesAppViewController {
     }
 
     private func deliver(_ card: FlintCard?, caption: String, summary: String, votes: CardVotes,
-                         send: Bool = false, plainText: String = "") {
+                         plainText: String = "") {
         guard !model.inserting, let conversation = activeConversation else { return }
         model.inserting = true
+        let original = model.selected
         Task {
-            var completed = false
             defer {
-                // The component optimistically locks on tap. Restore the editable
-                // snapshot when Messages rejected both send and staging.
-                if !completed, votes.locked != nil, let selected = model.selected {
+                // Poll locks optimistically. Even a successful insert is only a draft.
+                // Keep the transcript editable until a committed update arrives.
+                if votes.locked != nil, let selected = original, model.selected === selected,
+                   model.votes.locked == nil {
                     let error = model.error
-                    restore(selected)
+                    restore(selected, present: false)
                     model.error = error
                 }
                 model.inserting = false
@@ -818,20 +849,13 @@ final class MessagesViewController: MSMessagesAppViewController {
             do {
                 if let card {
                     let message = try makeMessage(card, caption: caption, summary: summary, votes: votes)
-                    if send {
-                        // Only explicit Send vote and Lock actions can reach this branch.
-                        do { try await conversation.send(message) }
-                        catch { try await conversation.insert(message) }
-                    } else {
-                        try await conversation.insert(message)
-                    }
+                    try await conversation.insert(message)
                     #if MESSAGES_LOOPBACK && DEBUG && targetEnvironment(simulator)
                     if votes.poll != nil { try SimulatorRelay.stage(message) }
                     #endif
                 } else {
                     try await conversation.insertText(plainText)
                 }
-                completed = true
                 dismiss()
             } catch CardURL.Failure.tooLarge {
                 model.error = "This card is too large for Messages. Try a shorter request."

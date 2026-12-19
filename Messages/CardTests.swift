@@ -6,6 +6,23 @@ import Foundation
 @main
 enum CardTests {
     static func main() throws {
+        precondition(MessageAction.bottom(nativePoll: false).rawValue == "Add reply")
+        precondition(MessageAction.bottom(nativePoll: true).rawValue == "Add poll")
+        precondition(MessageAction.vote.rawValue == "Add vote")
+        precondition(MessageAction.timePoll.rawValue == "Create time poll")
+
+        // MSConversation isn't available to the host test. Guard the actual transport
+        // boundary as well as the value semantics of the proposed updates below.
+        let source = try String(contentsOfFile: "Messages/MessagesViewController.swift", encoding: .utf8)
+        precondition(source.range(of: #"\.\s*send\b"#, options: .regularExpression) == nil)
+        let update = source.components(separatedBy: "private func update(").last!
+            .components(separatedBy: "private func insert(").first!
+        precondition(update.contains("model.votes.proposing("))
+        precondition(update.contains("deliver(card, caption: caption, summary: summary, votes: votes)"))
+        precondition(source.contains("try await conversation.insert(message)"))
+        precondition(source.contains("MSMessage(session: model.selected?.session ?? MSSession())"))
+        precondition(source.contains("open(restored, surface: .messages, trusted: false)"))
+
         let card = FlintCard(title: "Dinner 🌶️", subtitle: "₹1,400 for two",
                              program: #"root = Screen("Saturday", [])"#, stateJSON: #"{"$time":"8:30"}"#)
         let url = try CardURL.encode(card)
@@ -69,6 +86,12 @@ enum CardTests {
         precondition(mine["$vote"] as? String == "" && theirs["$vote"] as? String == "8:30")
         precondition(mine.keys.sorted() == ["$time", "$vote"])
         precondition(!sender.lock("7:00", by: first))
+        let proposedVote = sender.proposing("7:00", by: first, locking: false, selection: nil)
+        precondition(proposedVote?.byParticipant[first.uuidString] == "7:00")
+        let proposedPlan = sender.proposing("8:30", by: first, locking: true, selection: "8:30")
+        precondition(proposedPlan?.locked == "8:30")
+        precondition(sender.proposing("8:30", by: second, locking: true, selection: nil) == nil)
+        precondition(sender.locked == nil && sender.byParticipant[first.uuidString] == nil)
         precondition(sender.record("8:30", for: first))
         precondition(sender.lock("8:30", by: first))
         precondition(!sender.lock("8:30", by: first))
@@ -82,7 +105,7 @@ enum CardTests {
         precondition(badMap.mapsURL == nil && poll.mapsURL != nil)
         var mismatched = CardVotes(poll: badMap)
         precondition((try? mismatched.merge(locked)) == nil)
-        print("Card URL, participant isolation, vote merge and lock tests passed.")
+        print("Card URL, participant isolation, vote merge, draft isolation, insert-only transport and action label tests passed.")
 
         for path in CommandLine.arguments.dropFirst() {
             let data = try Data(contentsOf: URL(fileURLWithPath: path))

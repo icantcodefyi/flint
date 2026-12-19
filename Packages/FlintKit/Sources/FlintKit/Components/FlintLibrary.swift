@@ -42,7 +42,7 @@ public enum FlintLibrary {
                 [PlaceRail.self, PlaceCard.self, OptionRail.self, Poll.self],
                 notes: [
                     "- Use PlaceRail with PlaceCard items (or @Each over a Query result) and pass $selected to bind the chosen place.",
-                    "- Pass PlaceCard(p.name, p.category, p.rating, p.price_level, null, null, p.url, $place == p.name, Action([@Set($place, p.name), @Set($url, p.url)]), p.hours_Saturday). Never pass street addresses or rupee amounts for restaurants.",
+                    "- Pass PlaceCard(p.display_name, p.category, p.rating, p.price_level, null, null, p.url, $place == p.name, Action([@Set($place, p.name), @Set($url, p.url)]), p.hours_Saturday, p.area). Never pass street addresses or rupee amounts for restaurants.",
                     "- For Poll, pass optional $locked, canLock, planPlace, planDay, mapsUrl, and expectedVoters when building a lockable group plan.",
                 ]
             ),

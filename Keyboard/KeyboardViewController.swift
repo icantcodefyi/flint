@@ -58,6 +58,7 @@ final class KeyboardViewController: UIInputViewController {
     private var heightConstraint: NSLayoutConstraint!
     private var sparkBarHeightConstraint: NSLayoutConstraint!
     private var boardTopToSparkConstraint: NSLayoutConstraint!
+    private var boardHeightConstraint: NSLayoutConstraint!
 
     // Haptics (fired only when hasFullAccess == true)
     private let keyHaptic = UIImpactFeedbackGenerator(style: .light)
@@ -127,8 +128,49 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardMemory.logFootprint("viewDidLoad")
     }
 
+    private var activeDocument: UUID?
+
+    @discardableResult
+    private func syncDocument() -> Bool {
+        let current = textDocumentProxy.documentIdentifier
+        guard current != activeDocument else { return true }
+        if activeDocument != nil { clearDocument() }
+        activeDocument = current
+        return false
+    }
+
+    private func clearDocument() {
+        activeDocument = nil
+        lastSpaceTapTime = 0
+        lastTypedCharacterWasNonSpace = false
+        liveMirror.resetAll()
+        wasSessionStreaming = false
+        lastScreenCompletedAt = nil
+        lastPausedMirroredReply = nil
+        lastSubmittedRequest = nil
+        chromeModel.quotedText = nil
+        chromeModel.showingRecentsStrip = false
+        collapseToKeys(cancelSession: true, showUndo: false)
+        draftRefreshWorkItem?.cancel()
+        chromeModel.draftPreview = ""
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        clearDocument()
+    }
+
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        guard activeDocument != nil, syncDocument(), !liveMirror.isMutatingProxy else { return }
+        if chromeModel.isExpanded || chromeModel.showUndoChip {
+            if !liveMirror.verify(textDocumentProxy) { dismissUndoChip() }
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        syncDocument()
         syncAppearanceAndCapabilities(forceHeartbeat: true)
         chromeModel.refreshRecents()
         syncReturnKey()
@@ -169,17 +211,22 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        guard activeDocument != nil else { return }
+        syncDocument()
         syncAppearanceAndCapabilities(forceHeartbeat: false)
         syncReturnKey()
         syncAutoCapitalization()
 
         // Ignore proxy notifications caused by our own live-mirror mutations.
         if liveMirror.isMutatingProxy { return }
+        if chromeModel.isExpanded || chromeModel.showUndoChip {
+            liveMirror.verify(textDocumentProxy)
+        }
 
         // Moment 2 t = 5.0: If the user tapped the host app's own Send button while Flint is expanded,
         // the host clears its field. Detect that cleanly and shrink back to keys.
         if chromeModel.isExpanded,
-           liveMirror.hasSuccessfullyMirrored,
+           !liveMirror.committedText.isEmpty,
            chromeModel.session.phase == .done {
             let current = readFullDraft().trimmingCharacters(in: .whitespacesAndNewlines)
             if current.isEmpty {
@@ -193,7 +240,7 @@ final class KeyboardViewController: UIInputViewController {
         // If the user sent or cleared the field while Undo was visible, hide Undo immediately.
         if !chromeModel.isExpanded && chromeModel.showUndoChip {
             let current = readFullDraft().trimmingCharacters(in: .whitespacesAndNewlines)
-            if current.isEmpty {
+            if current.isEmpty || !liveMirror.isActive {
                 dismissUndoChip()
                 liveMirror.resetAll()
                 lastScreenCompletedAt = nil
@@ -201,7 +248,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
 
-        refreshDraftAndPasteboard(immediate: false)
+        if !chromeModel.isExpanded { refreshDraftAndPasteboard(immediate: false) }
     }
 
     override func didReceiveMemoryWarning() {
@@ -249,7 +296,7 @@ final class KeyboardViewController: UIInputViewController {
             model: chromeModel,
             onBackToKeys: { [weak self] in self?.handleBackToKeys() },
             onCancel: { [weak self] in self?.handleCancel() },
-            onSend: { [weak self] outgoing in self?.handleSend(outgoing) }
+            onSend: { [weak self] outgoing, insertOnly in self?.handleSend(outgoing, insertOnly: insertOnly) }
         )
         let host = UIHostingController(rootView: expandedView)
         host.view.backgroundColor = .clear
@@ -290,6 +337,7 @@ final class KeyboardViewController: UIInputViewController {
         heightConstraint.priority = UILayoutPriority(999)
 
         sparkBarHeightConstraint = sparkBarHost.view.heightAnchor.constraint(equalToConstant: sparkBarHeight())
+        boardHeightConstraint = boardView.heightAnchor.constraint(equalToConstant: collapsedBoardHeight)
         boardTopToSparkConstraint = boardView.topAnchor.constraint(equalTo: sparkBarHost.view.bottomAnchor)
 
         NSLayoutConstraint.activate([
@@ -307,7 +355,7 @@ final class KeyboardViewController: UIInputViewController {
             boardView.leadingAnchor.constraint(equalTo: rootContainer.leadingAnchor),
             boardView.trailingAnchor.constraint(equalTo: rootContainer.trailingAnchor),
             boardTopToSparkConstraint,
-            boardView.bottomAnchor.constraint(equalTo: rootContainer.bottomAnchor),
+            boardHeightConstraint,
         ])
 
         boardView.isCompact = isLandscape
@@ -321,8 +369,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func sparkBarHeight() -> CGFloat {
-        isLandscape ? 36 : 44
+        44
     }
+
+    // Keep the fading keys at their normal size during canvas expansion.
+    private var collapsedBoardHeight: CGFloat { (isLandscape ? 194 : 260) - sparkBarHeight() }
 
     private func targetKeyboardHeight() -> CGFloat {
         if chromeModel.isExpanded {
@@ -334,6 +385,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateLayoutHeights(animated: Bool, springDuration: TimeInterval = 0.35) {
         sparkBarHeightConstraint.constant = sparkBarHeight()
         boardView.isCompact = isLandscape
+        boardHeightConstraint.constant = collapsedBoardHeight
         let newHeight = targetKeyboardHeight()
 
         let applyChanges = {
@@ -368,10 +420,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func observeSessionTick(generation: Int) {
         guard generation == sessionObservationGeneration else { return }
+        if activeDocument != nil { syncDocument() }
         let session = chromeModel.session
 
-        let (phase, replyText, _) = withObservationTracking {
-            (session.phase, session.replyText, session.statusLine)
+        let (phase, replyText) = withObservationTracking {
+            (session.phase, session.replyText)
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.observeSessionTick(generation: generation)
@@ -382,6 +435,9 @@ final class KeyboardViewController: UIInputViewController {
         // Note: FlintCanvas fires the single light haptic when streaming + Monid queries finish.
         let streamingNow = (phase == .thinking || phase == .streaming)
         if wasSessionStreaming && phase == .done {
+            // Return unused pages from the stream/parser to the system in this small extension.
+            malloc_zone_pressure_relief(nil, 0)
+            KeyboardMemory.logFootprint("streamCompleted")
             lastScreenCompletedAt = Date()
             chromeModel.refreshRecents()
         }
@@ -390,13 +446,17 @@ final class KeyboardViewController: UIInputViewController {
         // Mirror live reply into host field whenever the screen is expanded and settled (.done).
         // Never mutate the host draft while streaming/thinking or on failure so "Your draft is untouched" holds true.
         if chromeModel.isExpanded, phase == .done {
-            let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                liveMirror.scheduleMirror(replyText: trimmed) { [weak self] in
-                    self?.textDocumentProxy
-                }
+            liveMirror.scheduleMirror(replyText: replyText) { [weak self] in
+                self?.currentProxy()
             }
+        } else {
+            liveMirror.pauseForCollapse()
         }
+    }
+
+    private func currentProxy() -> UITextDocumentProxy? {
+        guard activeDocument != nil, syncDocument() else { return nil }
+        return textDocumentProxy
     }
 
     // MARK: - Appearance, Capabilities & Draft Sync
@@ -532,6 +592,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleTapCopiedChip() {
+        guard currentProxy() != nil else { return }
         guard hasFullAccess else { return }
         selectionHaptic.selectionChanged()
         // Read pasteboard string ONLY on explicit user tap.
@@ -557,9 +618,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleTapUndo() {
-        if hasFullAccess { keyHaptic.impactOccurred() }
+        guard currentProxy() != nil else { return }
         dismissUndoChip()
-        liveMirror.restoreOriginalDraft(proxy: textDocumentProxy)
+        if liveMirror.restoreOriginalDraft(proxy: textDocumentProxy), hasFullAccess { keyHaptic.impactOccurred() }
         lastPausedMirroredReply = nil
         refreshDraftAndPasteboard(immediate: true)
         syncAutoCapitalization()
@@ -567,6 +628,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleTapStarter(_ starter: KeyboardStarter) {
+        guard currentProxy() != nil else { return }
         guard hasFullAccess else { return }
         selectionHaptic.selectionChanged()
         boardView.cancelActiveTouch()
@@ -576,11 +638,10 @@ final class KeyboardViewController: UIInputViewController {
 
         let currentDraft = readFullDraft()
         chromeModel.draftPreview = currentDraft
-        liveMirror.beginSession(originalDraft: currentDraft)
+        liveMirror.beginSession(originalDraft: currentDraft, proxy: textDocumentProxy)
 
         ensureSessionObserverBound()
         wasSessionStreaming = false
-        chromeModel.canvasRenderToken = UUID()
         chromeModel.session.open(starter.card, surface: .keyboard)
         lastScreenCompletedAt = Date()
         lastSubmittedRequest = starter.card.title
@@ -591,6 +652,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleTapRecent(_ card: FlintCard) {
+        guard currentProxy() != nil else { return }
         guard hasFullAccess else { return }
         selectionHaptic.selectionChanged()
         boardView.cancelActiveTouch()
@@ -600,11 +662,10 @@ final class KeyboardViewController: UIInputViewController {
 
         let currentDraft = readFullDraft()
         chromeModel.draftPreview = currentDraft
-        liveMirror.beginSession(originalDraft: currentDraft)
+        liveMirror.beginSession(originalDraft: currentDraft, proxy: textDocumentProxy)
 
         ensureSessionObserverBound()
         wasSessionStreaming = false
-        chromeModel.canvasRenderToken = UUID()
         chromeModel.session.open(card, surface: .keyboard)
         lastScreenCompletedAt = Date()
         lastSubmittedRequest = card.title
@@ -614,6 +675,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func handleTapSpark() {
+        guard currentProxy() != nil else { return }
         guard hasFullAccess else { return }
         guard !chromeModel.isStriking else { return }
 
@@ -642,12 +704,12 @@ final class KeyboardViewController: UIInputViewController {
         if hasRecentActiveScreen && chromeModel.quotedText == nil {
             if let pausedReply = lastPausedMirroredReply, trimmedDraft == pausedReply {
                 // User didn't alter the mirrored reply; simply reopen the active screen.
-                liveMirror.resumeSession(currentFieldText: fullDraft, preserveOriginalDraft: true)
+                liveMirror.verify(textDocumentProxy)
                 expandInstant()
                 return
             }
             if !trimmedDraft.isEmpty && trimmedDraft != lastSubmittedRequest {
-                liveMirror.beginSession(originalDraft: fullDraft)
+                liveMirror.beginSession(originalDraft: fullDraft, proxy: textDocumentProxy)
                 wasSessionStreaming = true
                 lastSubmittedRequest = trimmedDraft
                 chromeModel.session.followUp(trimmedDraft)
@@ -668,7 +730,7 @@ final class KeyboardViewController: UIInputViewController {
         )
         let request = trimmedDraft.isEmpty ? "reply to this" : trimmedDraft
 
-        liveMirror.beginSession(originalDraft: fullDraft)
+        liveMirror.beginSession(originalDraft: fullDraft, proxy: textDocumentProxy)
         wasSessionStreaming = true
         lastSubmittedRequest = request
         lastPausedMirroredReply = nil
@@ -790,7 +852,7 @@ final class KeyboardViewController: UIInputViewController {
         let existingReply = chromeModel.session.replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         if chromeModel.session.phase == .done, !existingReply.isEmpty {
             liveMirror.scheduleMirror(replyText: existingReply) { [weak self] in
-                self?.textDocumentProxy
+                self?.currentProxy()
             }
         }
 
@@ -819,16 +881,22 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Collapse, Done/Insert, Cancel & Host-Send Auto-Shrink
 
     private func handleBackToKeys() {
+        guard currentProxy() != nil else { return }
         if hasFullAccess { keyHaptic.impactOccurred() }
-        liveMirror.pauseForCollapse()
+        if chromeModel.session.phase == .done {
+            liveMirror.flushHumanReply(chromeModel.session.replyText, proxy: textDocumentProxy)
+        } else {
+            liveMirror.pauseForCollapse()
+        }
         let shouldShowUndo = liveMirror.didModifyHostField
-        if liveMirror.hasSuccessfullyMirrored {
+        if liveMirror.isActive && liveMirror.hasSuccessfullyMirrored {
             lastPausedMirroredReply = liveMirror.committedText
         }
         collapseToKeys(cancelSession: false, showUndo: shouldShowUndo)
     }
 
     private func handleCancel() {
+        guard currentProxy() != nil else { return }
         if hasFullAccess { keyHaptic.impactOccurred() }
         let wasModified = liveMirror.didModifyHostField
         liveMirror.pauseForCollapse()
@@ -843,8 +911,11 @@ final class KeyboardViewController: UIInputViewController {
         collapseToKeys(cancelSession: true, showUndo: false)
     }
 
-    private func handleSend(_ outgoing: FlintOutgoing) {
-        liveMirror.commitFinalReply(outgoing.text, proxy: textDocumentProxy)
+    private func handleSend(_ outgoing: FlintOutgoing, insertOnly: Bool) {
+        guard currentProxy() != nil else { return }
+        guard chromeModel.isExpanded, chromeModel.session.phase == .done,
+              liveMirror.commitFinalReply(outgoing.text, insertOnly: insertOnly, proxy: textDocumentProxy)
+        else { return }
         chromeModel.quotedText = nil
 
         if let card = outgoing.card {
@@ -857,7 +928,7 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let shouldShowUndo = liveMirror.didModifyHostField
-        lastPausedMirroredReply = liveMirror.committedText
+        lastPausedMirroredReply = insertOnly ? nil : liveMirror.committedText
         lastScreenCompletedAt = Date()
         collapseToKeys(cancelSession: false, showUndo: shouldShowUndo)
         refreshDraftAndPasteboard(immediate: true)
@@ -870,9 +941,9 @@ final class KeyboardViewController: UIInputViewController {
         hostSendCheckTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 70_000_000) // 70 ms settle
             guard !Task.isCancelled, let self else { return }
-            guard self.chromeModel.isExpanded,
+            guard self.currentProxy() != nil, self.chromeModel.isExpanded,
                   !self.liveMirror.isMutatingProxy,
-                  self.liveMirror.hasSuccessfullyMirrored else { return }
+                  !self.liveMirror.committedText.isEmpty else { return }
             let remaining = self.readFullDraft().trimmingCharacters(in: .whitespacesAndNewlines)
             guard remaining.isEmpty else { return }
 
@@ -929,7 +1000,11 @@ final class KeyboardViewController: UIInputViewController {
             // `chromeModel.session` retains program + state (~KB) for 2-minute follow-ups.
             self.releaseExpandedHostIfCollapsed()
             URLCache.shared.removeAllCachedResponses()
-            KeyboardMemory.logFootprint("collapsedToKeys")
+            // Let UIKit release the transition buffers before reclaiming free pages.
+            DispatchQueue.main.async {
+                malloc_zone_pressure_relief(nil, 0)
+                KeyboardMemory.logFootprint("collapsedToKeys")
+            }
         }
     }
 

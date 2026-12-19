@@ -148,8 +148,6 @@ final class KeyboardChromeModel {
     // MARK: - Session
 
     var session: FlintSession
-    /// Bumped when opening a starter or recent card so `FlintCanvas` cleanly re-syncs initial `Reply` text.
-    var canvasRenderToken = UUID()
     private var sessionReplayMode: Bool
 
     init() {

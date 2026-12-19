@@ -15,6 +15,65 @@ struct EngineRoundTwoTests {
         #expect(ScreenDetails.earlyLookup(source.replacingOccurrences(of: "maps-places", with: "unknown")) == nil)
     }
 
+    @MainActor @Test func receivedCardsStayOffline() throws {
+        let session = FlintSession(engine: .live())
+        var card = FlintCard(title: "Shared", program: #"""
+        root = Screen("Shared", [reply])
+        places = Query("monid_run", {provider: "crawl4ai", endpoint: "/google/maps-places"}, {rows: []})
+        reply = Reply("Ready")
+        """#, stateJSON: "{}")
+        session.open(card, surface: .messages, trusted: false)
+        #expect(session.phase == .done && session.program == card.program)
+        #expect(FlintTools.provider(for: session) is RecordedTools)
+        session.open(card)
+        #expect(FlintTools.provider(for: session) is RecordedTools)
+        card.program = String(repeating: "a", count: 65537)
+        session.open(card, surface: .messages, trusted: false)
+        #expect(session.program.isEmpty && session.context == nil)
+    }
+
+    @MainActor @Test func retryRetainsRefinementState() async {
+        let session = FlintSession(engine: .replay())
+        let card = FlintCard(title: "Plan", program: #"root = Screen("Plan", [])"#,
+                             stateJSON: #"{"$time":"8:30"}"#)
+        session.open(card, surface: .messages, trusted: false)
+        session.followUp("Cheaper")
+        for _ in 0..<2 {
+            while session.isStreaming { await Task.yield() }
+            #expect(session.phase == .failed(EngineFailure.replay.sentence))
+            #expect(session.program == card.program)
+            session.retry()
+            #expect(session.isStreaming && session.state["$time"]?.stringValue == "8:30")
+        }
+        session.cancel()
+        #expect(session.program == card.program && session.phase == .done)
+        session.ask("Unknown", context: .init(surface: .app))
+        while session.isStreaming { await Task.yield() }
+        session.retry()
+        #expect(session.isStreaming && session.request == "Unknown" && session.context?.surface == .app)
+        session.cancel()
+    }
+
+    @Test func placeDisplayRequiresVerifiedSuffix() throws {
+        let recording = try Recording.load(for: "dinner")
+        let json = try #require(recording.tools.values.first)
+        let rows = try #require(try OpenUIValue(json: json)[key: "rows"]?.arrayValue)
+        for row in rows {
+            var source = try MonidRows.object(row)
+            source["display_name"] = nil
+            source["area"] = nil
+            let display = MonidRows.place(source, location: "Indiranagar, Bengaluru")
+            #expect(try MonidRows.encode(display) == MonidRows.encode(MonidRows.object(row)))
+        }
+        #expect(rows.first?[key: "display_name"]?.stringValue == "Kota Kachori")
+        #expect(rows.first?[key: "area"]?.stringValue == "Indira Nagar")
+        for name in ["House - Kitchen", "House - Nagar", "House Indiranagar", "House - Main St"] {
+            let row = MonidRows.place(["name": name, "address": "House, Main St, Indiranagar, Bengaluru"],
+                                      location: "Indiranagar, Bengaluru")
+            #expect(row["display_name"] as? String == name && row["area"] == nil)
+        }
+    }
+
     @Test func tone() {
         let examples = [
             ("dinner saturday?", "all lowercase", false, false),

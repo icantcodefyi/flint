@@ -21,9 +21,30 @@ struct Split: View {
 
     @State private var rememberedWeights: [String: Double] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.flintBridge) private var bridge
+
+    private var hasValidExpenses: Bool {
+        guard !expenses.isEmpty else { return false }
+        var sum = 0.0
+        for expense in expenses {
+            guard FlintSplitMath.isValidAmount(expense.amount) else { return false }
+            sum += expense.amount
+            guard sum.isFinite, sum <= FlintSplitMath.maxSupportedTotal else { return false }
+        }
+        return sum > 0
+    }
 
     private var totalAmount: Double {
-        expenses.reduce(0) { $0 + max(0, $1.amount) }
+        guard hasValidExpenses else { return 0 }
+        return expenses.reduce(0) { $0 + $1.amount }
+    }
+
+    private var isSplitValid: Bool {
+        FlintSplitMath.isValidSplit(
+            expenses: expenses.map(\.amount),
+            people: people,
+            shares: shares
+        )
     }
 
     private var computedShares: [FlintSplitMath.PersonShare] {
@@ -32,6 +53,14 @@ struct Split: View {
 
     private var includedCount: Int {
         computedShares.filter(\.included).count
+    }
+
+    private var invalidReason: String? {
+        guard !isSplitValid else { return nil }
+        if !hasValidExpenses || shares.values.contains(where: { !FlintSplitMath.isValidWeight($0) }) {
+            return "Split amounts are out of range."
+        }
+        return "Select at least one person to split."
     }
 
     private var usesDayUnit: Bool {
@@ -45,7 +74,7 @@ struct Split: View {
             // Header: Total + expense summary
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    SwiftUI.Text(FlintSplitMath.formatCurrency(totalAmount, currency: currency))
+                    SwiftUI.Text(hasValidExpenses ? FlintSplitMath.formatCurrency(totalAmount, currency: currency) : "—")
                         .font(FlintTheme.Typography.numericLarge)
                         .foregroundStyle(FlintTheme.labelPrimary)
 
@@ -61,7 +90,14 @@ struct Split: View {
                     SwiftUI.Text("\(includedCount) of \(people.count) splitting")
                         .font(FlintTheme.Typography.caption)
                         .monospacedDigit()
-                        .foregroundStyle(FlintTheme.labelTertiary)
+                        .foregroundStyle(FlintTheme.labelSecondary)
+                }
+
+                if let invalidReason {
+                    SwiftUI.Text(invalidReason)
+                        .font(FlintTheme.Typography.caption)
+                        .foregroundStyle(FlintTheme.destructive)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if expenses.count > 1 {
@@ -98,7 +134,7 @@ struct Split: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: person.included ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 19, weight: .medium))
+                                .font(.body.weight(.medium))
                                 .foregroundStyle(person.included ? FlintTheme.accent : FlintTheme.labelTertiary)
 
                             SwiftUI.Text(person.name)
@@ -106,7 +142,7 @@ struct Split: View {
                                 .foregroundStyle(person.included ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
                                 .strikethrough(!person.included, color: FlintTheme.labelTertiary)
                         }
-                        .frame(minHeight: 38, alignment: .leading)
+                        .frame(minHeight: FlintTheme.Spacing.minTouchTarget, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(FlintPressButtonStyle(pressedScale: 0.98))
@@ -120,21 +156,24 @@ struct Split: View {
                             SwiftUI.Text(weightBadge(person.weight))
                                 .font(FlintTheme.Typography.badge)
                                 .monospacedDigit()
-                                .foregroundStyle(isReducedWeight(person.weight) ? FlintTheme.accent : FlintTheme.labelSecondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .foregroundStyle(isReducedWeight(person.weight) ? FlintTheme.accentText : FlintTheme.labelSecondary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
                                 .background(
                                     isReducedWeight(person.weight) ? FlintTheme.accentSoft : FlintTheme.surfaceSecondary,
                                     in: Capsule()
                                 )
+                                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(FlintPressButtonStyle(pressedScale: 0.95))
                         .accessibilityLabel("Adjust share for \(person.name)")
+                        .accessibilityValue(weightBadge(person.weight))
                     }
 
-                    SwiftUI.Text(person.included ? FlintSplitMath.formatCurrency(Double(person.amount), currency: currency) : "—")
+                    SwiftUI.Text(person.included && isSplitValid ? FlintSplitMath.formatCurrency(person.exactAmount, currency: currency) : "—")
                         .font(FlintTheme.Typography.numeric)
-                        .foregroundStyle(person.included ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
+                        .foregroundStyle(person.included && isSplitValid ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
                         .contentTransition(.numericText())
                         .frame(minWidth: 64, alignment: .trailing)
                 }
@@ -151,6 +190,12 @@ struct Split: View {
             RoundedRectangle(cornerRadius: FlintTheme.Radius.card, style: .continuous)
                 .strokeBorder(FlintTheme.separator.opacity(0.35), lineWidth: 0.5)
         }
+        .onChange(of: isSplitValid, initial: true) { _, valid in
+            bridge?.setSplitValid(valid)
+        }
+        .onDisappear {
+            bridge?.setSplitValid(true)
+        }
     }
 
     private func togglePerson(_ name: String, currentWeight: Double) {
@@ -158,7 +203,9 @@ struct Split: View {
         let update = {
             var next = shares
             if currentWeight > 0 {
-                rememberedWeights[name] = currentWeight
+                if FlintSplitMath.isValidWeight(currentWeight) {
+                    rememberedWeights[name] = currentWeight
+                }
                 next[name] = 0
             } else {
                 next[name] = rememberedWeights[name] ?? (usesDayUnit ? 2 : 1)
@@ -176,7 +223,7 @@ struct Split: View {
         FlintHaptics.lightTap()
         let steps: [Double] = usesDayUnit ? [1, 2, 3] : [0.5, 1, 1.5, 2]
         let nextWeight: Double
-        if let idx = steps.firstIndex(where: { abs($0 - current) < 0.05 }) {
+        if current.isFinite, let idx = steps.firstIndex(where: { abs($0 - current) < 0.05 }) {
             nextWeight = steps[(idx + 1) % steps.count]
         } else {
             nextWeight = steps[1]
@@ -194,23 +241,26 @@ struct Split: View {
     }
 
     private func weightBadge(_ weight: Double) -> String {
+        guard FlintSplitMath.isValidWeight(weight) else { return "—" }
+        let rounded = weight.rounded()
         if usesDayUnit {
             let isNight = unit?.lowercased().hasPrefix("night") == true
             let singular = isNight ? "night" : "day"
             let plural = isNight ? "nights" : "days"
-            if abs(weight - weight.rounded()) < 0.05 {
-                let n = Int(weight.rounded())
+            if abs(weight - rounded) < 0.05 {
+                let n = Int(rounded)
                 return "\(n) \(n == 1 ? singular : plural)"
             }
             return String(format: "%.1f %@", weight, plural)
         }
         if abs(weight - 0.5) < 0.05 { return "½×" }
-        if abs(weight - weight.rounded()) < 0.05 { return "\(Int(weight.rounded()))×" }
+        if abs(weight - rounded) < 0.05 { return "\(Int(rounded))×" }
         return String(format: "%.1f×", weight)
     }
 
     private func isReducedWeight(_ weight: Double) -> Bool {
-        let maxW = shares.values.max() ?? 1
+        guard FlintSplitMath.isValidWeight(weight) else { return false }
+        let maxW = shares.values.filter { FlintSplitMath.isValidWeight($0) }.max() ?? 1
         return weight > 0 && weight < maxW - 0.05
     }
 }
@@ -247,7 +297,7 @@ struct Callout: View {
         case .neutral: return FlintTheme.labelSecondary
         case .positive: return FlintTheme.positive
         case .warning: return FlintTheme.warning
-        case .accent: return FlintTheme.accent
+        case .accent: return FlintTheme.accentText
         }
     }
 
@@ -263,7 +313,7 @@ struct Callout: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbolName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(tintColor)
                 .padding(.top, 1)
 
@@ -323,8 +373,8 @@ struct MapLink: View {
                         .fill(FlintTheme.accentSoft)
                         .frame(width: 34, height: 34)
                     Image(systemName: "map.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(FlintTheme.accent)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(FlintTheme.accentText)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -348,14 +398,14 @@ struct MapLink: View {
                     SwiftUI.Text(eta)
                         .font(FlintTheme.Typography.badge)
                         .monospacedDigit()
-                        .foregroundStyle(FlintTheme.accent)
+                        .foregroundStyle(FlintTheme.accentText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(FlintTheme.accentSoft, in: Capsule())
                 }
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(FlintTheme.labelTertiary)
             }
             .padding(.horizontal, FlintTheme.Spacing.md)
@@ -483,11 +533,21 @@ struct Reply: View {
     @Environment(\.flintBridge) private var bridge
     @Environment(\.flintInsidePinnedDock) private var isPinnedDock
     @Environment(\.flintReplyMirroredLive) private var isMirroredLive
+    @Environment(\.flintReplyLabel) private var overrideLabel
+    @Environment(\.flintReplyPendingLink) private var hasPendingLink
+    @Environment(\.flintSessionReplyText) private var sessionReplyText
+    @Environment(\.flintSyncReplyEnabled) private var syncReplyEnabled
+    @Environment(\.flintSplitInvalid) private var isSplitInvalid
     @Environment(\.openUIIsStreaming) private var isStreaming
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var effectiveSyncText: String {
+        isSplitInvalid ? "" : trimmedText
     }
 
     private var parsed: FlintReplyParser.Parsed {
@@ -495,17 +555,39 @@ struct Reply: View {
     }
 
     private var canSend: Bool {
-        !trimmedText.isEmpty && !isStreaming
+        !trimmedText.isEmpty && !isStreaming && !isSplitInvalid
     }
 
     private var resolvedButtonLabel: String {
+        Self.resolveButtonLabel(
+            overrideLabel: overrideLabel,
+            surface: bridge?.surface,
+            isMirroredLive: isMirroredLive,
+            hasPendingLink: hasPendingLink
+        )
+    }
+
+    /// Resolves the primary Reply button label from caller environment and surface — never from generated copy.
+    nonisolated static func resolveButtonLabel(
+        overrideLabel: String?,
+        surface: FlintSurface?,
+        isMirroredLive: Bool,
+        hasPendingLink: Bool
+    ) -> String {
+        if let explicit = overrideLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
+            return explicit
+        }
         if isMirroredLive {
-            return "Done"
+            return hasPendingLink ? "Done · Add Maps" : "Done"
         }
-        if bridge?.surface == .keyboard {
+        switch surface {
+        case .keyboard:
             return "Insert"
+        case .messages:
+            return "Add reply"
+        case .app, nil:
+            return "Send"
         }
-        return sendLabel.isEmpty ? "Send" : sendLabel
     }
 
     private var resolvedButtonIcon: String {
@@ -514,75 +596,44 @@ struct Reply: View {
 
     var body: some View {
         let parsedReply = parsed
-        let bubble = HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    SwiftUI.Text("Reply")
-                        .font(FlintTheme.Typography.badge)
-                        .foregroundStyle(FlintTheme.labelTertiary)
+        let bubble = Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    replyHeader(parsedReply)
 
-                    if !parsedReply.links.isEmpty {
-                        ForEach(parsedReply.links) { link in
-                            Button {
-                                FlintHaptics.lightTap()
-                                bridge?.openURL(link.url)
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: link.isMaps ? "mappin.and.ellipse" : "link")
-                                        .font(.system(size: 9, weight: .semibold))
-                                    SwiftUI.Text(link.label)
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(FlintTheme.accent)
-                                .padding(.horizontal, 6.5)
-                                .padding(.vertical, 2)
-                                .background(FlintTheme.accentSoft, in: Capsule())
-                            }
-                            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
-                            .accessibilityLabel("Open \(link.label)")
-                        }
+                    ScrollView(.vertical) {
+                        SwiftUI.Text(parsedReply.displayBody.isEmpty ? "Choose options above…" : parsedReply.displayBody)
+                            .font(FlintTheme.Typography.reply)
+                            .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelSecondary : FlintTheme.labelPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.numericText())
                     }
-                }
+                    .frame(maxHeight: 140)
 
-                SwiftUI.Text(parsedReply.displayBody.isEmpty ? "Choose options above…" : parsedReply.displayBody)
-                    .font(FlintTheme.Typography.reply)
-                    .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelTertiary : FlintTheme.labelPrimary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.numericText())
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+                    primaryActionButton(parsedReply, fullWidth: true)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        replyHeader(parsedReply)
 
-            Button {
-                guard canSend else { return }
-                if isMirroredLive {
-                    FlintHaptics.success()
-                } else {
-                    FlintHaptics.send()
+                        SwiftUI.Text(parsedReply.displayBody.isEmpty ? "Choose options above…" : parsedReply.displayBody)
+                            .font(FlintTheme.Typography.reply)
+                            .foregroundStyle(parsedReply.displayBody.isEmpty ? FlintTheme.labelSecondary : FlintTheme.labelPrimary)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.numericText())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    primaryActionButton(parsedReply, fullWidth: false)
                 }
-                bridge?.send(text: trimmedText, cardTitle: cardTitle, cardSubtitle: cardSubtitle)
-            } label: {
-                HStack(spacing: 4) {
-                    SwiftUI.Text(resolvedButtonLabel)
-                        .font(.system(.subheadline, design: .default, weight: .semibold))
-                    Image(systemName: resolvedButtonIcon)
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(canSend ? FlintTheme.accent : FlintTheme.accent.opacity(0.38), in: Capsule())
-                .frame(minHeight: FlintTheme.Spacing.minTouchTarget)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(FlintPressButtonStyle(pressedScale: 0.95))
-            .disabled(!canSend)
-            .accessibilityLabel("\(resolvedButtonLabel): \(parsedReply.displayBody)")
         }
         .padding(.leading, 12)
         .padding(.trailing, 7)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
         .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous)
@@ -603,8 +654,78 @@ struct Reply: View {
                 bubble
             }
         }
-        .onChange(of: trimmedText, initial: true) { _, next in
+        .onChange(of: effectiveSyncText, initial: true) { _, next in
+            guard syncReplyEnabled else { return }
             bridge?.syncReply(next)
         }
+        .onChange(of: sessionReplyText) { _, currentSessionReply in
+            guard syncReplyEnabled else { return }
+            if currentSessionReply != effectiveSyncText {
+                bridge?.syncReply(effectiveSyncText)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func replyHeader(_ parsedReply: FlintReplyParser.Parsed) -> some View {
+        HStack(spacing: 6) {
+            SwiftUI.Text("Reply")
+                .font(FlintTheme.Typography.caption)
+                .foregroundStyle(FlintTheme.labelSecondary)
+
+            if !parsedReply.links.isEmpty {
+                ForEach(parsedReply.links) { link in
+                    Button {
+                        FlintHaptics.lightTap()
+                        bridge?.openURL(link.url)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: link.isMaps ? "map.fill" : "link")
+                                .font(FlintTheme.Typography.caption.weight(.semibold))
+                            SwiftUI.Text(link.label)
+                                .font(FlintTheme.Typography.caption.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(FlintTheme.accentText)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(FlintTheme.accentSoft, in: Capsule())
+                        .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
+                    .accessibilityLabel("Open \(link.label)")
+                }
+            }
+        }
+    }
+
+    private func primaryActionButton(_ parsedReply: FlintReplyParser.Parsed, fullWidth: Bool) -> some View {
+        Button {
+            guard canSend else { return }
+            if isMirroredLive {
+                FlintHaptics.success()
+            } else {
+                FlintHaptics.send()
+            }
+            bridge?.send(text: trimmedText, cardTitle: cardTitle, cardSubtitle: cardSubtitle)
+        } label: {
+            HStack(spacing: 5) {
+                SwiftUI.Text(resolvedButtonLabel)
+                    .font(.system(.subheadline, design: .default, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: resolvedButtonIcon)
+                    .font(.caption.weight(.bold))
+            }
+            .foregroundStyle(canSend ? FlintTheme.onAccent : FlintTheme.labelSecondary)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+            .background(canSend ? FlintTheme.accent : FlintTheme.surfaceSecondary, in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FlintPressButtonStyle(pressedScale: 0.95))
+        .disabled(!canSend)
+        .accessibilityLabel("\(resolvedButtonLabel): \(parsedReply.displayBody)")
     }
 }

@@ -40,9 +40,9 @@ public enum FlintFixtures {
         $guests = 4
 
         places = [
-          { name: "Toit", category: "Brewpub", rating: 4.6, price: "₹₹", openNow: true, distance: "0.8 km", mapsUrl: "https://maps.google.com/?q=Toit+Indiranagar", hours: "Sat 12 PM–1 AM" },
-          { name: "Burma Burma", category: "Burmese", rating: 4.5, price: "₹₹", openNow: true, distance: "1.1 km", mapsUrl: "https://maps.google.com/?q=Burma+Burma+Indiranagar", hours: "Sat 12–11 PM" },
-          { name: "Smoke House Deli", category: "European", rating: 4.4, price: "₹₹", openNow: true, distance: "0.9 km", mapsUrl: "https://maps.google.com/?q=Smoke+House+Deli+Indiranagar", hours: "Sat 9 AM–11:30 PM" }
+          { name: "Toit", category: "Brewpub", rating: 4.6, price: "₹₹", openNow: true, distance: "0.8 km", mapsUrl: "https://maps.google.com/?q=Toit+Indiranagar", hours: "Sat 12 PM–1 AM", area: "Indiranagar" },
+          { name: "Burma Burma", category: "Burmese restaurant", rating: 4.5, price: "₹₹", openNow: true, distance: "1.1 km", mapsUrl: "https://maps.google.com/?q=Burma+Burma+Indiranagar", hours: "Sat 12–11 PM", area: null },
+          { name: "Smoke House Deli", category: "European restaurant", rating: 4.4, price: "₹₹", openNow: true, distance: "0.9 km", mapsUrl: "https://maps.google.com/?q=Smoke+House+Deli+Indiranagar", hours: "Sat 9 AM–11:30 PM", area: null }
         ]
 
         cards = @Each(places, "p", PlaceCard(
@@ -55,7 +55,8 @@ public enum FlintFixtures {
           p.mapsUrl,
           $place == p.name,
           Action([@Set($place, p.name), @Set($mapsUrl, p.mapsUrl)]),
-          p.hours
+          p.hours,
+          p.area
         ))
 
         rail = PlaceRail(cards, $place)
@@ -63,7 +64,7 @@ public enum FlintFixtures {
         guestsRow = Stepper("People", $guests, 1, 10, 1)
         nudges = Nudges(["Cheaper", "Closer", "Later"])
         reply = Reply(
-          "dinner saturday? " + $time + " at " + $place + ", indiranagar. " + $guests + " of us so far, in? " + $mapsUrl,
+          "dinner saturday? " + $time + " at " + $place + ", Indiranagar. " + $guests + " of us so far, in? " + $mapsUrl,
           "Insert",
           "Dinner Saturday",
           $place + " · " + $time
@@ -289,8 +290,11 @@ public enum FlintFixtures {
 
         amountStepper = Stepper("Total", $total, 200, 50000, 200, "₹")
         peopleStepper = Stepper("People", $people, 2, 12, 1)
+        base = @Floor($total / $people)
+        rem = $total - base * $people
+        rest = $people - rem
         reply = Reply(
-          @FormatPrice(@Round($total / $people), "₹") + " each",
+          rem == 0 ? @FormatPrice(base, "₹") + " each" : rem + (rem == 1 ? " pays " : " pay ") + @FormatPrice(base + 1, "₹") + ", " + rest + (rest == 1 ? " pays " : " pay ") + @FormatPrice(base, "₹"),
           "Insert",
           "Quick split",
           @FormatPrice($total, "₹") + " / " + $people

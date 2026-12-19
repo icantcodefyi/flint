@@ -16,11 +16,14 @@ public struct FlintCanvas: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.flintStrikeProgress) private var envStrikeProgress
     @Environment(\.flintHideStatusLine) private var hideStatusLine
+    @Environment(\.flintReplyMirroredLive) private var isMirroredLive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var bridgeHolder = BridgeHolder()
     @State private var isQueryLoading = false
     @State private var wasWorking = false
+    @State private var hasMountedScreen = false
+    @State private var isSplitInvalid = false
 
     // Nudge / follow-up in-place refinement state: keep previous screen at 60% opacity while new program streams
     @State private var dimmedPreviousProgram: String?
@@ -54,10 +57,18 @@ public struct FlintCanvas: View {
     private var hasRenderableLiveProgram: Bool {
         let trimmed = session.program.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return false }
-        if session.isStreaming && !trimmed.contains("Screen(") {
-            return false
-        }
-        return true
+        if !session.isStreaming { return true }
+        return FlintStreamingLayout.hasScreenHeader(in: trimmed)
+    }
+
+    private var expectedBodySlotCount: Int {
+        FlintStreamingLayout.expectedBodySlotCount(in: session.program)
+    }
+
+    private var canRetrySession: Bool {
+        guard session.context != nil else { return false }
+        return !session.request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !session.program.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var isRefiningInPlace: Bool {
@@ -88,6 +99,17 @@ public struct FlintCanvas: View {
             openURL: openURL,
             onNudge: { option in
                 beginNudgeRefinement(option)
+            },
+            onSplitValidityChange: { valid in
+                let invalid = !valid
+                if isSplitInvalid != invalid {
+                    isSplitInvalid = invalid
+                }
+            },
+            onScreenMounted: {
+                if !hasMountedScreen {
+                    hasMountedScreen = true
+                }
             }
         )
 
@@ -106,14 +128,14 @@ public struct FlintCanvas: View {
                 FlintTheme.canvasBackground.ignoresSafeArea()
 
                 if isRefiningInPlace, let previous = dimmedPreviousProgram {
-                    liveProgramView(program: previous, isStreaming: false, bridge: bridge)
+                    liveProgramView(program: previous, isStreaming: false, syncReplyEnabled: false, bridge: bridge)
                         .opacity(0.60)
                         .allowsHitTesting(false)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isRefiningInPlace)
                 } else if !hasRenderableLiveProgram {
                     emptyOrWaitingView
                 } else {
-                    liveProgramView(program: session.program, isStreaming: session.isStreaming, bridge: bridge)
+                    liveProgramView(program: session.program, isStreaming: session.isStreaming, syncReplyEnabled: true, bridge: bridge)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -121,10 +143,14 @@ public struct FlintCanvas: View {
         .background(FlintTheme.canvasBackground)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: session.phase) { oldPhase, newPhase in
-            handlePhaseChange(from: oldPhase, to: newPhase, bridge: bridge)
+            handlePhaseChange(from: oldPhase, to: newPhase)
         }
         .onChange(of: session.program) { _, newProgram in
-            if !session.isStreaming, !newProgram.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmed = newProgram.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                hasMountedScreen = false
+                isSplitInvalid = false
+            } else if !session.isStreaming {
                 lastCompletedProgram = newProgram
             }
             if hasRenderableLiveProgram && dimmedPreviousProgram != nil {
@@ -166,8 +192,8 @@ public struct FlintCanvas: View {
                 .transition(.opacity)
         case .failed(let message):
             FlintFailureView(
-                message: plainFailureText(message),
-                canRetry: !session.request.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                message: plainFailureText(message, isUpdateFailure: isMirroredLive),
+                canRetry: canRetrySession,
                 onRetry: retrySession
             )
             .transition(.opacity)
@@ -180,6 +206,7 @@ public struct FlintCanvas: View {
     private func liveProgramView(
         program: String,
         isStreaming: Bool,
+        syncReplyEnabled: Bool,
         bridge: FlintCanvasBridge
     ) -> some View {
         let provider = Self.toolProviderFactory?(session) ?? FlintTools.provider(for: session)
@@ -191,12 +218,22 @@ public struct FlintCanvas: View {
                 }
 
                 if case .failed(let message) = session.phase {
-                    inlineFailureBanner(plainFailureText(message))
+                    inlineFailureBanner(plainFailureText(message, isUpdateFailure: true))
                 }
 
-                scope.content
-                    .environment(\.flintQueryLoading, scope.query.isLoading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                ZStack(alignment: .topLeading) {
+                    if isStreaming && !hasMountedScreen {
+                        FlintThinkingPlaceholder(bodySlotCount: expectedBodySlotCount)
+                    }
+                    scope.content
+                        .environment(\.flintQueryLoading, scope.query.isLoading)
+                        .environment(\.flintSessionReplyText, session.replyText)
+                        .environment(\.flintExpectedBodySlotCount, expectedBodySlotCount)
+                        .environment(\.flintSplitInvalid, isSplitInvalid)
+                        .environment(\.flintSyncReplyEnabled, syncReplyEnabled)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .onChange(of: scope.query.isLoading, initial: true) { _, loading in
@@ -238,8 +275,7 @@ public struct FlintCanvas: View {
 
     private func handlePhaseChange(
         from oldPhase: FlintSession.Phase,
-        to newPhase: FlintSession.Phase,
-        bridge: FlintCanvasBridge
+        to newPhase: FlintSession.Phase
     ) {
         switch newPhase {
         case .idle:
@@ -247,7 +283,8 @@ public struct FlintCanvas: View {
             preservedStateJSON = nil
             lastCompletedProgram = ""
             lastCompletedRequest = ""
-            bridge.resetLastSyncedReply()
+            hasMountedScreen = false
+            isSplitInvalid = false
         case .done:
             dimmedPreviousProgram = nil
             if !session.program.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -264,9 +301,16 @@ public struct FlintCanvas: View {
             dimmedPreviousProgram = nil
             preservedStateJSON = nil
         case .thinking, .streaming:
-            // Keep previous screen dimmed at 60% only for follow-ups on the same request;
+            // Keep previous screen dimmed at 60% only for follow-ups (or retried follow-ups) on the same request;
             // brand-new requests transition cleanly to the calm skeleton placeholder.
-            if oldPhase == .done,
+            let wasShowingCompletedScreen: Bool
+            switch oldPhase {
+            case .done, .failed:
+                wasShowingCompletedScreen = true
+            default:
+                wasShowingCompletedScreen = false
+            }
+            if wasShowingCompletedScreen,
                dimmedPreviousProgram == nil,
                !lastCompletedProgram.isEmpty,
                !session.request.isEmpty,
@@ -283,9 +327,9 @@ public struct FlintCanvas: View {
     private func queryErrorBanner(_ query: OpenUIQueryState) -> some View {
         HStack(spacing: FlintTheme.Spacing.sm) {
             Image(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(FlintTheme.warning)
-            SwiftUI.Text("Couldn't load live details.")
+            SwiftUI.Text("Couldn’t load live details.")
                 .font(FlintTheme.Typography.caption)
                 .foregroundStyle(FlintTheme.labelSecondary)
             Spacer(minLength: 4)
@@ -294,12 +338,14 @@ public struct FlintCanvas: View {
                 query.retry()
             }
             .font(FlintTheme.Typography.caption.weight(.semibold))
-            .foregroundStyle(FlintTheme.accent)
+            .foregroundStyle(FlintTheme.accentText)
+            .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+            .contentShape(Rectangle())
             .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
             .disabled(query.isLoading)
         }
-        .padding(.horizontal, FlintTheme.Spacing.canvasInset)
-        .padding(.vertical, 8)
+        .padding(.leading, FlintTheme.Spacing.canvasInset)
+        .padding(.trailing, FlintTheme.Spacing.xs)
         .background(FlintTheme.surface)
         .overlay(alignment: .bottom) { Divider() }
     }
@@ -309,33 +355,49 @@ public struct FlintCanvas: View {
             SwiftUI.Text(message)
                 .font(FlintTheme.Typography.caption)
                 .foregroundStyle(FlintTheme.labelSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if !session.request.isEmpty {
+            if canRetrySession {
                 Button("Retry") {
                     FlintHaptics.lightTap()
                     retrySession()
                 }
                 .font(FlintTheme.Typography.caption.weight(.semibold))
-                .foregroundStyle(FlintTheme.accent)
+                .foregroundStyle(FlintTheme.accentText)
+                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                .contentShape(Rectangle())
                 .buttonStyle(FlintPressButtonStyle(pressedScale: 0.94))
             }
         }
-        .padding(.horizontal, FlintTheme.Spacing.canvasInset)
-        .padding(.vertical, 8)
+        .padding(.leading, FlintTheme.Spacing.canvasInset)
+        .padding(.trailing, FlintTheme.Spacing.xs)
         .background(FlintTheme.surface)
         .overlay(alignment: .bottom) { Divider() }
     }
 
     private func retrySession() {
-        let req = session.request.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !req.isEmpty else { return }
-        session.ask(req, context: session.context ?? FlintContext(surface: .app))
+        session.retry()
     }
 
-    private func plainFailureText(_ raw: String) -> String {
+    private func plainFailureText(_ raw: String, isUpdateFailure: Bool) -> String {
+        Self.resolveFailureCopy(raw, isUpdateFailure: isUpdateFailure)
+    }
+
+    nonisolated static func resolveFailureCopy(_ raw: String, isUpdateFailure: Bool) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Couldn't reach Flint. Your draft is untouched." : trimmed
+        let claimsUntouched = trimmed.localizedCaseInsensitiveContains("draft is untouched")
+        if isUpdateFailure {
+            if trimmed.isEmpty || claimsUntouched {
+                return "Couldn’t update this plan."
+            }
+            if trimmed.localizedCaseInsensitiveContains("couldn’t update")
+                || trimmed.localizedCaseInsensitiveContains("couldn't update") {
+                return trimmed
+            }
+            return "Couldn’t update this plan. \(trimmed)"
+        }
+        return trimmed.isEmpty ? "Couldn’t reach Flint. Your draft is untouched." : trimmed
     }
 }
 
@@ -388,6 +450,82 @@ public enum FlintStatePreserver {
     }
 }
 
+// MARK: - Streaming Layout Inspection (Skeleton Slot Preservation)
+
+enum FlintStreamingLayout {
+    /// Returns true once the streamed program contains `Screen("..."` with a complete non-empty title literal.
+    static func hasScreenHeader(in program: String) -> Bool {
+        guard let screenRange = program.range(of: "Screen(") else { return false }
+        let after = program[screenRange.upperBound...].drop { $0.isWhitespace }
+        guard after.first == "\"" else { return false }
+        var idx = after.index(after: after.startIndex)
+        var escaped = false
+        var hasContent = false
+        while idx < after.endIndex {
+            let ch = after[idx]
+            if escaped {
+                escaped = false
+                hasContent = true
+            } else if ch == "\\" {
+                escaped = true
+            } else if ch == "\"" {
+                return hasContent
+            } else {
+                if !ch.isWhitespace { hasContent = true }
+            }
+            idx = after.index(after: idx)
+        }
+        return false
+    }
+
+    /// Infers how many body skeleton slots (excluding Reply) to preserve while `Screen` streams children.
+    /// Defaults to 3 until the `Screen("...", [...])` child array closes.
+    static func expectedBodySlotCount(in program: String) -> Int {
+        guard let screenRange = program.range(of: "Screen(") else { return 3 }
+        let after = program[screenRange.upperBound...]
+        guard let openBracket = after.firstIndex(of: "[") else { return 3 }
+        let insideStart = after.index(after: openBracket)
+        var depth = 1
+        var inString = false
+        var escaped = false
+        var topLevelCommas = 0
+        var hasToken = false
+        var idx = insideStart
+        while idx < after.endIndex {
+            let ch = after[idx]
+            if inString {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { inString = false }
+            } else {
+                switch ch {
+                case "\"":
+                    inString = true
+                    hasToken = true
+                case "[":
+                    depth += 1
+                    hasToken = true
+                case "]":
+                    depth -= 1
+                    if depth == 0 {
+                        let totalEntries = hasToken ? (topLevelCommas + 1) : 0
+                        guard totalEntries > 0 else { return 3 }
+                        // Every Screen ends with a Reply entry; reserve up to 3 body slots for the rest.
+                        let bodyCount = max(1, totalEntries - 1)
+                        return min(3, bodyCount)
+                    }
+                case "," where depth == 1:
+                    topLevelCommas += 1
+                default:
+                    if !ch.isWhitespace { hasToken = true }
+                }
+            }
+            idx = after.index(after: idx)
+        }
+        return 3
+    }
+}
+
 // MARK: - Stable Bridge Holder
 
 @MainActor
@@ -397,17 +535,23 @@ private final class BridgeHolder {
     private var currentOnSend: ((FlintOutgoing) -> Void)?
     private var currentOpenURL: OpenURLAction?
     private var currentOnNudge: ((String) -> Void)?
+    private var currentOnSplitValidityChange: ((Bool) -> Void)?
+    private var currentOnScreenMounted: (() -> Void)?
 
     func bridge(
         session: FlintSession,
         onSend: @escaping (FlintOutgoing) -> Void,
         openURL: OpenURLAction,
-        onNudge: @escaping (String) -> Void
+        onNudge: @escaping (String) -> Void,
+        onSplitValidityChange: @escaping (Bool) -> Void,
+        onScreenMounted: @escaping () -> Void
     ) -> FlintCanvasBridge {
         currentSession = session
         currentOnSend = onSend
         currentOpenURL = openURL
         currentOnNudge = onNudge
+        currentOnSplitValidityChange = onSplitValidityChange
+        currentOnScreenMounted = onScreenMounted
 
         let bridge: FlintCanvasBridge
         if let cachedBridge {
@@ -435,6 +579,12 @@ private final class BridgeHolder {
                 },
                 onNudgeRequest: { [weak self] option in
                     self?.currentOnNudge?(option)
+                },
+                onSplitValidityChange: { [weak self] valid in
+                    self?.currentOnSplitValidityChange?(valid)
+                },
+                onScreenMounted: { [weak self] in
+                    self?.currentOnScreenMounted?()
                 }
             )
             cachedBridge = made
@@ -447,97 +597,138 @@ private final class BridgeHolder {
     }
 }
 
-// MARK: - Skeleton-First Thinking Placeholder (Zero Shimmer, Exact Final Positions)
+// MARK: - Shared Skeleton Slots (Zero Shimmer, Exact Final Positions)
+
+/// Shared static skeleton building blocks used by `FlintThinkingPlaceholder`, `Screen`, and `PlaceRail`
+/// so every slot holds its exact position from initial thinking through mid-stream and query loading.
+enum FlintSkeletonSlots {
+    @ViewBuilder
+    static func bar(width: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(FlintTheme.surfaceTertiary)
+            .frame(width: width, height: height)
+    }
+
+    @ViewBuilder
+    static func titleSlot() -> some View {
+        bar(width: 146, height: 17, radius: 5)
+            .frame(height: 22, alignment: .leading)
+    }
+
+    @ViewBuilder
+    static func railSlot(cardWidth: CGFloat = 210, cardHeight: CGFloat = 102) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                FlintSkeletonPlaceCard(width: cardWidth, height: cardHeight)
+                FlintSkeletonPlaceCard(width: cardWidth, height: cardHeight)
+                FlintSkeletonPlaceCard(width: cardWidth, height: cardHeight)
+            }
+            .padding(.vertical, 2)
+        }
+        .contentMargins(.horizontal, FlintTheme.Spacing.canvasInset, for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    static func chipsSlot() -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            bar(width: 42, height: 10, radius: 4)
+            HStack(spacing: 6) {
+                bar(width: 64, height: 34, radius: 17).frame(height: 44)
+                bar(width: 68, height: 34, radius: 17).frame(height: 44)
+                bar(width: 64, height: 34, radius: 17).frame(height: 44)
+                bar(width: 64, height: 34, radius: 17).frame(height: 44)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    static func stepperSlot() -> some View {
+        HStack {
+            bar(width: 68, height: 13, radius: 4)
+            Spacer()
+            bar(width: 88, height: 34, radius: 17)
+        }
+        .padding(.horizontal, FlintTheme.Spacing.md)
+        .frame(height: FlintTheme.Spacing.minTouchTarget)
+        .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous)
+                .strokeBorder(FlintTheme.separator.opacity(0.32), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    static func bodySlot(at index: Int) -> some View {
+        switch index {
+        case 0:
+            railSlot()
+        case 1:
+            chipsSlot()
+                .padding(.horizontal, FlintTheme.Spacing.canvasInset)
+        default:
+            stepperSlot()
+                .padding(.horizontal, FlintTheme.Spacing.canvasInset)
+        }
+    }
+
+    @ViewBuilder
+    static func replyDockSlot() -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    bar(width: 34, height: 9, radius: 3)
+                    bar(width: 214, height: 12, radius: 4)
+                }
+                Spacer()
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(FlintTheme.accent.opacity(0.22))
+                    .frame(width: 78, height: 40)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 7)
+            .padding(.vertical, 7)
+            .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous)
+                    .strokeBorder(FlintTheme.separator.opacity(0.32), lineWidth: 0.5)
+            }
+            .padding(.horizontal, FlintTheme.Spacing.canvasInset)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+        }
+        .background(.regularMaterial)
+        .allowsHitTesting(false)
+    }
+}
 
 /// Calm, static layout skeleton matching the exact final geometry of a Flint screen at 390×430:
 /// title line, three card outlines, chip row, stepper row, and pinned Reply dock.
 /// No shimmer, no spinners, no bouncing — content fills in place with zero layout jumps.
 struct FlintThinkingPlaceholder: View {
+    var bodySlotCount: Int = 3
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                // Title outline
-                skeletonBar(width: 146, height: 17, radius: 5)
+                FlintSkeletonSlots.titleSlot()
                     .padding(.horizontal, FlintTheme.Spacing.canvasInset)
 
-                // Three place card outlines at final horizontal rail positions
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        FlintSkeletonPlaceCard(width: 196, height: 102)
-                        FlintSkeletonPlaceCard(width: 196, height: 102)
-                        FlintSkeletonPlaceCard(width: 196, height: 102)
-                    }
-                    .padding(.vertical, 2)
+                ForEach(0..<max(1, min(3, bodySlotCount)), id: \.self) { slot in
+                    FlintSkeletonSlots.bodySlot(at: slot)
                 }
-                .contentMargins(.horizontal, FlintTheme.Spacing.canvasInset, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .allowsHitTesting(false)
-
-                // Chip row outline
-                VStack(alignment: .leading, spacing: 6) {
-                    skeletonBar(width: 42, height: 10, radius: 4)
-                    HStack(spacing: 6) {
-                        skeletonBar(width: 64, height: 34, radius: 17)
-                        skeletonBar(width: 68, height: 34, radius: 17)
-                        skeletonBar(width: 64, height: 34, radius: 17)
-                        skeletonBar(width: 64, height: 34, radius: 17)
-                    }
-                }
-                .padding(.horizontal, FlintTheme.Spacing.canvasInset)
-
-                // Stepper bar outline
-                HStack {
-                    skeletonBar(width: 68, height: 13, radius: 4)
-                    Spacer()
-                    skeletonBar(width: 78, height: 30, radius: 15)
-                }
-                .padding(.horizontal, FlintTheme.Spacing.md)
-                .frame(height: FlintTheme.Spacing.minTouchTarget)
-                .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous)
-                        .strokeBorder(FlintTheme.separator.opacity(0.32), lineWidth: 0.5)
-                }
-                .padding(.horizontal, FlintTheme.Spacing.canvasInset)
 
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-            // Pinned Reply dock outline at exact bottom geometry
-            VStack(spacing: 0) {
-                Divider()
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        skeletonBar(width: 34, height: 9, radius: 3)
-                        skeletonBar(width: 214, height: 12, radius: 4)
-                    }
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(FlintTheme.accent.opacity(0.22))
-                        .frame(width: 74, height: 36)
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 7)
-                .padding(.vertical, 9)
-                .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: FlintTheme.Radius.dock, style: .continuous)
-                        .strokeBorder(FlintTheme.separator.opacity(0.32), lineWidth: 0.5)
-                }
-                .padding(.horizontal, FlintTheme.Spacing.canvasInset)
-                .padding(.top, 6)
-                .padding(.bottom, 8)
-            }
-            .background(.regularMaterial)
+            FlintSkeletonSlots.replyDockSlot()
         }
-    }
-
-    private func skeletonBar(width: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(FlintTheme.surfaceTertiary)
-            .frame(width: width, height: height)
     }
 }
 
@@ -609,10 +800,10 @@ struct FlintFailureView: View {
                     onRetry()
                 } label: {
                     SwiftUI.Text("Retry")
-                        .font(FlintTheme.Typography.bodyMedium)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 38)
+                        .font(FlintTheme.Typography.bodyMedium.weight(.semibold))
+                        .foregroundStyle(FlintTheme.onAccent)
+                        .padding(.horizontal, 20)
+                        .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
                         .background(FlintTheme.accent, in: Capsule())
                 }
                 .buttonStyle(FlintPressButtonStyle(pressedScale: 0.96))

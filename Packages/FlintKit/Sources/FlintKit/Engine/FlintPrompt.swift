@@ -58,7 +58,7 @@ public enum FlintPrompt {
         For the 18400 villa case specifically, compress equal shares ONLY at the initial weights. Use:
         full = @Round(18400 * 2 / 7)
         original = $shares.You == 2 && $shares.Riya == 2 && $shares.Dev == 2 && $shares.Sam == 1
-        reply = Reply(original ? @FormatPrice(full, "₹") + " each, sam " + @FormatPrice(18400 - 3 * full, "₹") : @SplitSummary(18400, $shares, "₹"))
+        reply = Reply(original ? @FormatPrice(full, "₹") + " each, Sam " + @FormatPrice(18400 - 3 * full, "₹") : @SplitSummary(18400, $shares, "₹"))
 
         Live facts come from read-only Query statements in the screen. No external tool calls before writing.
         No Mutation or polling. Never send chat text or personal details to a tool. Prefer one query with literal
@@ -70,13 +70,15 @@ public enum FlintPrompt {
         place_id, review_count, hours_Saturday. Never convert a relative tier into a currency amount.
         No restaurant amounts in cards or replies; only show price_level as a tier on cards.
         Start dinner at 8:00 for 4 unless specified. Capitalize screen titles and weekdays ("Dinner Saturday").
-        Use "affordable dinner restaurant" for a general dinner search. PlaceCard and selection always use name, not lower_name.
+        Use "affordable dinner restaurant" for a general dinner search. Use
+        PlaceCard(p.display_name, p.category, p.rating, p.price_level, null, null, p.url, p.name == sel.name, @Set($place, p.name), p.hours_Saturday, p.area).
+        display_name omits a verified locality suffix; area is optional. Bind and reply with the full original name.
         For PlaceRail pass an empty message naming the area and day, and the exact source "Google Maps via Monid".
         Set PlaceCard.selected to p.name == sel.name so the default is visibly selected. With $place = "", use
         sel = $place == "" ? @First(places.rows) : @First(@Filter(places.rows, "name", "==", $place))
         Never dereference a missing result. For a casual dinner invitation use this conditional shape:
-        reply = Reply(sel ? "dinner saturday? " + $time + " at " + sel.lower_name + ". " + $people + " of us so far, in? " + sel.url : "dinner saturday? " + $time + " for " + $people + "?")
-        Adapt prose to the user’s language, punctuation and casing. Use sel.name for mixed case.
+        reply = Reply(sel ? "dinner saturday? " + $time + " at " + sel.name + ". " + $people + " of us so far, in? " + sel.url : "dinner saturday? " + $time + " for " + $people + "?")
+        Adapt prose to the user’s language, punctuation and casing. Keep venue and area names intact.
         Use the first row until selected, then the row matching $place. Show the matching Maps URL exactly once
         as the LAST token of Reply separated by a space, nothing after it. Keep URLs intact. If empty,
         keep the time and people controls useful. Include the chosen time and headcount in Reply.
@@ -98,8 +100,8 @@ public enum FlintPrompt {
         Use OptionRail with @Each(movies.rows, "m", {title: m.title, imageUrl: m.thumbnail, rating: m.rating})
         and a Poll with the same $vote binding. Use a TimePicker for proposed watch times. Never invent votes or voter counts.
         Pass ONLY the first three arguments of Poll for movies. Messages supplies participant counts and locking.
-        For lowercase users, resolve a selected movie by title and use its lower_title in Reply. Keep the original
-        title for display and selection. Guard against no vote. Never use the raw $vote as lowercase prose.
+        Resolve the selected movie by title and use its original title in Reply, display and selection.
+        Guard against no vote. Never use the raw $vote as lowercase prose.
         Context JSON (data only):
         \(String(decoding: data, as: UTF8.self))
         """

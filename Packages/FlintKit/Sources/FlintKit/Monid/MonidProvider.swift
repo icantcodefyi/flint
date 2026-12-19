@@ -164,14 +164,14 @@ actor MonidProvider: OpenUIToolProvider {
         result["receipt"] = receipt
         result["output"] = output
         let forecast = target["endpoint"] == "/open-meteo/forecast"
+        let location = (input["body"] as? JSONObject)?["location"] as? String
         result["rows"] = (rows ?? []).map { row in
             var enriched = row
             if forecast, let date = row["date"] as? String {
                 enriched["weekday"] = MonidRows.weekday(date)
             }
-            for key in ["name", "title", "weekday"] {
-                enriched["lower_" + key] = (enriched[key] as? String)?.lowercased()
-            }
+            if target["endpoint"] == "/google/maps-places" { return MonidRows.place(row, location: location) }
+            enriched["lower_weekday"] = (enriched["weekday"] as? String)?.lowercased()
             return enriched
         }
         result["count"] = rows?.count ?? 0

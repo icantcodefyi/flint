@@ -204,6 +204,11 @@ struct RecordedScreens {
 
         let initial = try reply(ctx)
         if name == "dinner" {
+            var toit = ctx
+            let id = try #require(ctx.queryResults.keys.first)
+            toit.queryResults[id] = try OpenUIValue(json: #"{"rows":[{"name":"Toit, Indiranagar","display_name":"Toit","area":"Indiranagar","url":"https://maps.google.com/?q=Toit"}]}"#)
+            #expect(try reply(toit).contains("at Toit, Indiranagar"))
+            #expect(initial.contains("at Kota Kachori - Indira Nagar"))
             var empty = ctx
             empty.queryResults = [:]
             let pending = try reply(empty)
@@ -216,10 +221,10 @@ struct RecordedScreens {
             _ = store.set("$vote", .string(title))
             ctx.state = store.snapshot
             let voted = try reply(ctx)
-            #expect(voted.contains(title.lowercased()))
+            #expect(voted.contains(title))
         }
         if name == "split" {
-            #expect(initial == "₹5,257 each, sam ₹2,629")
+            #expect(initial == "₹5,257 each, Sam ₹2,629")
             let variable = try #require(store.snapshot.keys.first { store.snapshot[$0]?[key: "Sam"] != nil })
             _ = store.set(variable, .object(["You": .number(2), "Riya": .number(2),
                                              "Dev": .number(2), "Sam": .number(2)]))
@@ -254,10 +259,10 @@ struct RecordedScreens {
                 _ = store.set("$place", .string(place))
                 ctx.state = store.snapshot
                 let message = try reply(ctx)
-                #expect(message.hasSuffix(url) && message.contains(place.lowercased()))
+                #expect(message.hasSuffix(url) && message.contains(place))
                 #expect(!message.contains("₹") && message.count <= 200)
                 let prose = String(message.dropLast(url.count))
-                #expect(prose == prose.lowercased())
+                #expect(prose.hasPrefix("dinner saturday?"))
                 #expect(prose.filter(ReplyTone.isEmoji).isEmpty)
             }
         }

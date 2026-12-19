@@ -8,15 +8,17 @@ struct ExpandedFlintView: View {
     @Bindable var model: KeyboardChromeModel
     let onBackToKeys: () -> Void
     let onCancel: () -> Void
-    let onSend: (FlintOutgoing) -> Void
+    let onSend: (FlintOutgoing, Bool) -> Void
 
     var body: some View {
+        let insertOnly = !model.isLiveMirrorActive
+        let reply = LiveMirrorController.normalizeReply(model.session.replyText)
         VStack(spacing: 0) {
             topHeader
             Divider().opacity(0.45)
 
-            FlintCanvas(session: model.session, onSend: onSend)
-                .id(model.canvasRenderToken)
+            FlintCanvas(session: model.session, onSend: { onSend($0, insertOnly) })
+                .flintReplyPendingLink(!insertOnly && LiveMirrorController.humanText(reply) != reply)
                 .flintStrikeProgress(model.canvasStrikeProgress)
                 .flintReplyMirroredLive(model.isLiveMirrorActive)
                 .flintHideStatusLine(true)
@@ -68,7 +70,7 @@ struct ExpandedFlintView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(SparkChipPressStyle())
-            .accessibilityLabel(model.session.isStreaming ? "Stop generating" : "Cancel and restore draft")
+            .accessibilityLabel(model.session.isStreaming ? "Stop generating" : (!model.isLiveMirrorActive ? "Cancel" : "Cancel and restore draft"))
         }
         .padding(.horizontal, 12)
         .frame(height: 42)

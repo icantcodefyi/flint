@@ -210,7 +210,7 @@
     },
     {
       "ms" : 5248,
-      "text" : " pick.lower_title +"
+      "text" : " pick.title +"
     },
     {
       "ms" : 5286,
@@ -243,6 +243,6 @@
   ],
   "request" : "movie tonight? something funny",
   "tools" : {
-    "monid_run:{\"endpoint\":\"/google-play/movies\",\"input\":{\"queryParams\":{\"gl\":\"us\",\"hl\":\"en\",\"q\":\"romantic comedy\"}},\"provider\":\"litescrape\"}" : "{\"cached\":false,\"cost\":\"$0.00015\",\"costUsd\":0.00014999999999999999,\"count\":3,\"endpoint\":\"/google-play/movies\",\"estimate\":0.00014999999999999999,\"ms\":5337,\"provider\":\"litescrape\",\"rows\":[{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Romantic_Comedy?id=JLJQgjKRGlc.P\",\"lower_title\":\"romantic comedy\",\"rating\":5,\"thumbnail\":\"https://play-lh.googleusercontent.com/IwlO632VfkEu-y_TLi_HjiF_sGppz9L777k4M1hmT4vRCpenP8vTwx3TVWJjVa9BwRy-ISifnFKGBbo5sHs\",\"title\":\"Romantic Comedy\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Love_Rosie?id=RPEoduX39XM\",\"lower_title\":\"love, rosie\",\"rating\":4.5548387000000004,\"thumbnail\":\"https://play-lh.googleusercontent.com/pOgI7UEU4OnHZR4q1ISAZNa57QUd7GUTZ3j9ttD3t5pSL3-NBgEikocWCdZYLfn2MHgi\",\"title\":\"Love, Rosie\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Murphy_s_Romance?id=pboomH3ghGw\",\"lower_title\":\"murphy's romance\",\"rating\":4.2968035000000002,\"thumbnail\":\"https://play-lh.googleusercontent.com/jy2GwJj6KHHg1LZyP4Bai-eoPa7MmFcdJvWLIp83DX1MFLRFkK_nodR1NpQLsIuIQa1b\",\"title\":\"Murphy's Romance\"}],\"status\":\"COMPLETED\"}"
+    "monid_run:{\"endpoint\":\"/google-play/movies\",\"input\":{\"queryParams\":{\"gl\":\"us\",\"hl\":\"en\",\"q\":\"romantic comedy\"}},\"provider\":\"litescrape\"}" : "{\"cached\":false,\"cost\":\"$0.00015\",\"costUsd\":0.00015,\"count\":3,\"endpoint\":\"/google-play/movies\",\"estimate\":0.00015,\"ms\":5337,\"provider\":\"litescrape\",\"rows\":[{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Romantic_Comedy?id=JLJQgjKRGlc.P\",\"rating\":5,\"thumbnail\":\"https://play-lh.googleusercontent.com/IwlO632VfkEu-y_TLi_HjiF_sGppz9L777k4M1hmT4vRCpenP8vTwx3TVWJjVa9BwRy-ISifnFKGBbo5sHs\",\"title\":\"Romantic Comedy\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Love_Rosie?id=RPEoduX39XM\",\"rating\":4.5548387,\"thumbnail\":\"https://play-lh.googleusercontent.com/pOgI7UEU4OnHZR4q1ISAZNa57QUd7GUTZ3j9ttD3t5pSL3-NBgEikocWCdZYLfn2MHgi\",\"title\":\"Love, Rosie\"},{\"category\":\"Comedy\",\"link\":\"https://play.google.com/store/movies/details/Murphy_s_Romance?id=pboomH3ghGw\",\"rating\":4.2968035,\"thumbnail\":\"https://play-lh.googleusercontent.com/jy2GwJj6KHHg1LZyP4Bai-eoPa7MmFcdJvWLIp83DX1MFLRFkK_nodR1NpQLsIuIQa1b\",\"title\":\"Murphy's Romance\"}],\"status\":\"COMPLETED\"}"
   }
 }

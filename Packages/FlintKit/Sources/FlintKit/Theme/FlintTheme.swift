@@ -13,6 +13,42 @@ public enum FlintTheme {
     /// The single Flint accent: spark orange (#FF5A1F), sourced from Brand.spark.
     public static let accent = Brand.spark
 
+    /// High-contrast dark ink (#141311) for text and icons placed directly on bright `#FF5A1F` fills (~5.95:1 WCAG AA).
+    public static let onAccent = Brand.stone
+
+    /// Accessible text-link orange: darkened in light mode (#B8380B, #8F2804 in Increase Contrast)
+    /// and lifted in dark mode (#FF7A47, #FF9466 in Increase Contrast) for ≥4.5:1 on surfaces and `accentSoft`.
+    public static var accentText: Color {
+        #if canImport(UIKit)
+        Color(uiColor: UIColor { traits in
+            let highContrast = traits.accessibilityContrast == .high
+            if traits.userInterfaceStyle == .dark {
+                return highContrast
+                    ? UIColor(red: 1.0, green: 148.0 / 255.0, blue: 102.0 / 255.0, alpha: 1.0)
+                    : UIColor(red: 1.0, green: 122.0 / 255.0, blue: 71.0 / 255.0, alpha: 1.0)
+            }
+            return highContrast
+                ? UIColor(red: 143.0 / 255.0, green: 40.0 / 255.0, blue: 4.0 / 255.0, alpha: 1.0)
+                : UIColor(red: 184.0 / 255.0, green: 56.0 / 255.0, blue: 11.0 / 255.0, alpha: 1.0)
+        })
+        #elseif canImport(AppKit)
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let highContrast = appearance.bestMatch(from: [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) != nil
+            if isDark {
+                return highContrast
+                    ? NSColor(srgbRed: 1.0, green: 148.0 / 255.0, blue: 102.0 / 255.0, alpha: 1.0)
+                    : NSColor(srgbRed: 1.0, green: 122.0 / 255.0, blue: 71.0 / 255.0, alpha: 1.0)
+            }
+            return highContrast
+                ? NSColor(srgbRed: 143.0 / 255.0, green: 40.0 / 255.0, blue: 4.0 / 255.0, alpha: 1.0)
+                : NSColor(srgbRed: 184.0 / 255.0, green: 56.0 / 255.0, blue: 11.0 / 255.0, alpha: 1.0)
+        })
+        #else
+        Color(.sRGB, red: 184.0 / 255.0, green: 56.0 / 255.0, blue: 11.0 / 255.0, opacity: 1.0)
+        #endif
+    }
+
     /// Subtle accent fill for selected chips and active highlights.
     public static let accentSoft = accent.opacity(0.13)
 
@@ -76,19 +112,31 @@ public enum FlintTheme {
         #endif
     }
 
-    /// Secondary metadata label.
+    /// Secondary metadata label (lifted in dark mode & Increase Contrast for comfortable WCAG AA contrast).
     public static var labelSecondary: Color {
         #if canImport(UIKit)
-        Color(uiColor: .secondaryLabel)
+        Color(uiColor: UIColor { traits in
+            let highContrast = traits.accessibilityContrast == .high
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 235.0 / 255.0, green: 235.0 / 255.0, blue: 245.0 / 255.0, alpha: highContrast ? 0.86 : 0.72)
+            }
+            return UIColor(red: 60.0 / 255.0, green: 60.0 / 255.0, blue: 67.0 / 255.0, alpha: highContrast ? 0.86 : 0.68)
+        })
         #else
         Color(nsColor: .secondaryLabelColor)
         #endif
     }
 
-    /// Tertiary hint / quiet metadata label.
+    /// Tertiary hint / quiet metadata label (legible in dark mode and Increase Contrast).
     public static var labelTertiary: Color {
         #if canImport(UIKit)
-        Color(uiColor: .tertiaryLabel)
+        Color(uiColor: UIColor { traits in
+            let highContrast = traits.accessibilityContrast == .high
+            if traits.userInterfaceStyle == .dark {
+                return UIColor(red: 235.0 / 255.0, green: 235.0 / 255.0, blue: 245.0 / 255.0, alpha: highContrast ? 0.74 : 0.56)
+            }
+            return UIColor(red: 60.0 / 255.0, green: 60.0 / 255.0, blue: 67.0 / 255.0, alpha: highContrast ? 0.74 : 0.58)
+        })
         #else
         Color(nsColor: .tertiaryLabelColor)
         #endif

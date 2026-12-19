@@ -148,7 +148,10 @@ struct SparkBarView: View {
 
     @ViewBuilder
     private var leftContent: some View {
-        if !model.hasFullAccess {
+        if model.isExpanded && !model.isStriking {
+            // Release the hidden chip scroll views and draft masks after the strike.
+            Color.clear
+        } else if !model.hasFullAccess {
             fullAccessBanner
         } else if model.showingRecentsStrip && !model.recentCards.isEmpty {
             recentsStrip
@@ -256,15 +259,7 @@ struct SparkBarView: View {
     }
 
     private var compactStarterHint: some View {
-        HStack(spacing: 5) {
-            ForEach(KeyboardStarter.allCases) { starter in
-                starterChip(starter, compact: true)
-            }
-            if !model.recentCards.isEmpty {
-                clockChip
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        starterStrip(compact: true)
     }
 
     /// Never reads pasteboard contents until explicitly tapped.
@@ -310,15 +305,13 @@ struct SparkBarView: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 13.5))
                     .foregroundStyle(Brand.spark.opacity(0.8))
-                    .frame(width: 24, height: 24)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(SparkChipPressStyle())
             .accessibilityLabel("Remove copied message")
         }
         .padding(.leading, 9)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
         .background(
             Capsule(style: .continuous)
                 .fill(model.isDark ? FlintTheme.accentSoft : Color.white.opacity(0.88))
@@ -346,16 +339,17 @@ struct SparkBarView: View {
     // MARK: - Instant Starter Chips + Recents Clock Chip (§2.4 & §2.8)
 
     private var startersAndClockRow: some View {
-        HStack(spacing: 6) {
-            ForEach(KeyboardStarter.allCases) { starter in
-                starterChip(starter, compact: false)
-            }
+        starterStrip(compact: false)
+    }
 
-            if !model.recentCards.isEmpty {
-                clockChip
+    private func starterStrip(compact: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(KeyboardStarter.allCases) { starter in
+                    starterChip(starter, compact: compact)
+                }
+                if !model.recentCards.isEmpty { clockChip }
             }
-
-            Spacer(minLength: 0)
         }
     }
 
@@ -388,7 +382,7 @@ struct SparkBarView: View {
                 .frame(width: 30, height: 28)
                 .background(Capsule(style: .continuous).fill(chipFill))
                 .overlay(Capsule(style: .continuous).strokeBorder(chipBorder, lineWidth: 0.5))
-                .frame(minWidth: 34, minHeight: 36)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(SparkChipPressStyle())
@@ -407,7 +401,7 @@ struct SparkBarView: View {
                     .frame(width: 26, height: 26)
                     .background(Circle().fill(chipFill))
                     .overlay(Circle().strokeBorder(chipBorder, lineWidth: 0.5))
-                    .frame(minWidth: 32, minHeight: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(SparkChipPressStyle())

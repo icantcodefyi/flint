@@ -15,11 +15,11 @@ struct ReplyTone {
         allowsEmoji = (draft + quote).contains(where: Self.isEmoji)
         finalStop = source.hasSuffix(".")
         if source.contains(where: \.isLowercase) && !source.contains(where: \.isUppercase) {
-            casing = "Use all lowercase, even for place names, people and days. For returned names use lower_name or lower_title in Reply only."
+            casing = "Use all lowercase for surrounding prose and weekdays."
         } else if source.contains(where: \.isUppercase) && !source.contains(where: \.isLowercase) {
-            casing = "Use ALL CAPS like the draft."
+            casing = "Use ALL CAPS for surrounding prose like the draft."
         } else {
-            casing = "Match the draft’s capitalization, including the first word and proper names."
+            casing = "Match the draft’s capitalization, for surrounding prose."
         }
     }
 
@@ -32,7 +32,9 @@ struct ReplyTone {
         """
         Mirror the draft’s voice in Reply. If empty, take cues from the quote. Never translate or switch script.
         Preserve code-switching, including Hinglish ("sat ko dinner?" → "sat 8:30 chalein?").
-        \(casing) Preserve case-sensitive URLs verbatim.
+        \(casing)
+        Always preserve canonical capitalization for people (Sam), venues, areas (Toit, Indiranagar)
+        and movie titles, even in lowercase or uppercase drafts. Preserve case-sensitive URLs verbatim.
         Mirror punctuation. \(finalStop ? "End the prose with a full stop." : "No trailing full stop, even before a link.")
         \(allowsEmoji ? "At most one emoji in the entire reply." : "No emoji in the reply.")
         On the keyboard write one paragraph, no line breaks, at most 200 characters including links.

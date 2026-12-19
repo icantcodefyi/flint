@@ -37,7 +37,7 @@ struct Choices: View {
                 Caption(text: label, trailing: multiple && !selectedSet.isEmpty ? "\(selectedSet.count) selected" : nil)
             }
 
-            FlintFlowLayout(spacing: 6) {
+            FlintFlowLayout(horizontalSpacing: 6, verticalSpacing: 0) {
                 ForEach(options, id: \.self) { option in
                     let isSelected = selectedSet.contains(option)
                     Button {
@@ -46,17 +46,17 @@ struct Choices: View {
                         HStack(spacing: 4) {
                             if multiple && isSelected {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .bold))
+                                    .font(.caption2.weight(.bold))
                             }
                             SwiftUI.Text(option)
-                                .font(.system(.footnote, design: .default, weight: .medium))
+                                .font(.system(.footnote, design: .default, weight: isSelected ? .semibold : .medium))
                                 .monospacedDigit()
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 6.5)
                         .frame(minHeight: 34)
-                        .foregroundStyle(isSelected ? Color.white : FlintTheme.labelPrimary)
+                        .foregroundStyle(isSelected ? FlintTheme.onAccent : FlintTheme.labelPrimary)
                         .background(
                             isSelected ? FlintTheme.accent : FlintTheme.surface,
                             in: Capsule()
@@ -66,6 +66,7 @@ struct Choices: View {
                                 Capsule().strokeBorder(FlintTheme.separator.opacity(0.45), lineWidth: 0.5)
                             }
                         }
+                        .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(FlintPressButtonStyle())
@@ -140,10 +141,10 @@ struct TimePicker: View {
                             SwiftUI.Text(option)
                                 .font(.system(.footnote, design: .default, weight: .semibold).monospacedDigit())
                                 .lineLimit(1)
-                                .padding(.horizontal, 11)
+                                .padding(.horizontal, 12)
                                 .padding(.vertical, 6.5)
                                 .frame(minHeight: 34)
-                                .foregroundStyle(isSelected ? Color.white : FlintTheme.labelPrimary)
+                                .foregroundStyle(isSelected ? FlintTheme.onAccent : FlintTheme.labelPrimary)
                                 .background(
                                     isSelected ? FlintTheme.accent : FlintTheme.surface,
                                     in: Capsule()
@@ -153,8 +154,11 @@ struct TimePicker: View {
                                         Capsule().strokeBorder(FlintTheme.separator.opacity(0.45), lineWidth: 0.5)
                                     }
                                 }
+                                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(FlintPressButtonStyle())
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
 
                     if allowCustom {
@@ -169,15 +173,15 @@ struct TimePicker: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "clock")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.caption.weight(.semibold))
                                 SwiftUI.Text(isCustomActive ? selected : "Custom")
                                     .font(.system(.footnote, design: .default, weight: .semibold).monospacedDigit())
                                     .lineLimit(1)
                             }
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6.5)
                             .frame(minHeight: 34)
-                            .foregroundStyle(isCustomActive || showingCustom ? FlintTheme.accent : FlintTheme.labelSecondary)
+                            .foregroundStyle(isCustomActive || showingCustom ? FlintTheme.accentText : FlintTheme.labelSecondary)
                             .background(
                                 (isCustomActive || showingCustom) ? FlintTheme.accentSoft : FlintTheme.surfaceSecondary,
                                 in: Capsule()
@@ -187,6 +191,8 @@ struct TimePicker: View {
                                     Capsule().strokeBorder(FlintTheme.accentStroke, lineWidth: 1)
                                 }
                             }
+                            .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(FlintPressButtonStyle())
                     }
@@ -237,6 +243,8 @@ struct TimePicker: View {
                 .padding(.vertical, 6)
                 .frame(minHeight: 32)
                 .background(FlintTheme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                .contentShape(Rectangle())
         }
         .buttonStyle(FlintPressButtonStyle())
     }
@@ -308,20 +316,33 @@ struct FlintStepper: View {
                 .contentTransition(.numericText())
 
             HStack(spacing: 1) {
-                stepperButton(systemName: "minus", enabled: canDecrement) {
+                stepperButton(
+                    systemName: "minus",
+                    accessibilityLabel: "Decrease \(label)",
+                    enabled: canDecrement
+                ) {
                     apply(Swift.max(min, value - Swift.max(1, step)))
                 }
                 Rectangle()
                     .fill(FlintTheme.separator.opacity(0.45))
                     .frame(width: 0.5, height: 18)
-                stepperButton(systemName: "plus", enabled: canIncrement) {
+                stepperButton(
+                    systemName: "plus",
+                    accessibilityLabel: "Increase \(label)",
+                    enabled: canIncrement
+                ) {
                     apply(Swift.min(max, value + Swift.max(1, step)))
                 }
             }
-            .background(FlintTheme.surfaceSecondary, in: Capsule())
+            .background {
+                Capsule()
+                    .fill(FlintTheme.surfaceSecondary)
+                    .frame(height: 36)
+            }
         }
-        .padding(.horizontal, FlintTheme.Spacing.md)
-        .padding(.vertical, 8)
+        .padding(.leading, FlintTheme.Spacing.md)
+        .padding(.trailing, FlintTheme.Spacing.xs)
+        .padding(.vertical, 2)
         .frame(minHeight: FlintTheme.Spacing.minTouchTarget)
         .background(FlintTheme.surface, in: RoundedRectangle(cornerRadius: FlintTheme.Radius.control, style: .continuous))
         .overlay {
@@ -330,16 +351,23 @@ struct FlintStepper: View {
         }
     }
 
-    private func stepperButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func stepperButton(
+        systemName: String,
+        accessibilityLabel: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(enabled ? FlintTheme.labelPrimary : FlintTheme.labelTertiary)
-                .frame(width: 40, height: 34)
+                .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(FlintPressButtonStyle(pressedScale: 0.92))
         .disabled(!enabled)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(formattedValue)
     }
 
     private func apply(_ next: Int) {
@@ -418,7 +446,7 @@ struct Checklist: View {
                     } label: {
                         HStack(spacing: FlintTheme.Spacing.sm + 2) {
                             Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 19, weight: .medium))
+                                .font(.body.weight(.medium))
                                 .foregroundStyle(isChecked ? FlintTheme.accent : FlintTheme.labelTertiary)
 
                             SwiftUI.Text(item)
@@ -496,14 +524,14 @@ struct Nudges: View {
                         } label: {
                             HStack(spacing: 4) {
                                 SwiftUI.Text(option)
-                                    .font(.system(.caption, design: .default, weight: .medium))
+                                    .font(FlintTheme.Typography.caption)
                                     .foregroundStyle(FlintTheme.labelSecondary)
                                     .lineLimit(1)
                                 Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.caption2.weight(.semibold))
                                     .foregroundStyle(FlintTheme.labelTertiary)
                             }
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .frame(minHeight: 32)
                             .background(FlintTheme.surfaceSecondary, in: Capsule())
@@ -511,7 +539,8 @@ struct Nudges: View {
                                 Capsule()
                                     .strokeBorder(FlintTheme.separator.opacity(0.38), lineWidth: 0.5)
                             }
-                            .contentShape(Capsule())
+                            .frame(minWidth: FlintTheme.Spacing.minTouchTarget, minHeight: FlintTheme.Spacing.minTouchTarget)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(FlintPressButtonStyle(pressedScale: 0.96))
                         .disabled(isStreaming)
@@ -528,7 +557,18 @@ struct Nudges: View {
 // MARK: - Wrapping Flow Layout for Chips
 
 struct FlintFlowLayout: Layout {
-    var spacing: CGFloat = 8
+    var horizontalSpacing: CGFloat = 8
+    var verticalSpacing: CGFloat = 8
+
+    init(spacing: CGFloat = 8) {
+        self.horizontalSpacing = spacing
+        self.verticalSpacing = spacing
+    }
+
+    init(horizontalSpacing: CGFloat = 8, verticalSpacing: CGFloat = 8) {
+        self.horizontalSpacing = horizontalSpacing
+        self.verticalSpacing = verticalSpacing
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -541,12 +581,12 @@ struct FlintFlowLayout: Layout {
             let size = subview.sizeThatFits(.unspecified)
             if x > 0 && x + size.width > maxWidth {
                 x = 0
-                y += rowHeight + spacing
+                y += rowHeight + verticalSpacing
                 rowHeight = 0
             }
-            x += size.width + spacing
+            x += size.width + horizontalSpacing
             rowHeight = max(rowHeight, size.height)
-            totalWidth = max(totalWidth, min(maxWidth, x - spacing))
+            totalWidth = max(totalWidth, min(maxWidth, x - horizontalSpacing))
         }
         return CGSize(width: totalWidth, height: y + rowHeight)
     }
@@ -560,11 +600,11 @@ struct FlintFlowLayout: Layout {
             let size = subview.sizeThatFits(.unspecified)
             if x > bounds.minX && x + size.width > bounds.maxX {
                 x = bounds.minX
-                y += rowHeight + spacing
+                y += rowHeight + verticalSpacing
                 rowHeight = 0
             }
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
+            x += size.width + horizontalSpacing
             rowHeight = max(rowHeight, size.height)
         }
     }

@@ -1,7 +1,15 @@
 import Foundation
+import ImageIO
 import OpenUI
 import OpenUILang
+import SwiftUI
 import Testing
+import UniformTypeIdentifiers
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 @testable import FlintKit
 
 private final class ErrorBox: @unchecked Sendable {
@@ -166,9 +174,9 @@ struct ComponentsTests {
 
     @Test("Reply URL parser strips raw URLs into Maps chips while preserving body copy")
     func replyParserExtractsMapsLinksCleanly() {
-        let raw = "dinner saturday? 8:00 at Toit, indiranagar. 4 of us so far, in? https://maps.google.com/?q=Toit+Indiranagar"
+        let raw = "dinner saturday? 8:00 at Toit, Indiranagar. 4 of us so far, in? https://maps.google.com/?q=Toit+Indiranagar"
         let parsed = FlintReplyParser.parse(raw)
-        #expect(parsed.displayBody == "dinner saturday? 8:00 at Toit, indiranagar. 4 of us so far, in?")
+        #expect(parsed.displayBody == "dinner saturday? 8:00 at Toit, Indiranagar. 4 of us so far, in?")
         #expect(!parsed.displayBody.contains("https://"))
         #expect(parsed.links.count == 1)
         #expect(parsed.links.first?.label == "Maps")
@@ -183,6 +191,230 @@ struct ComponentsTests {
         let noLink = FlintReplyParser.parse("running 10 late, sorry")
         #expect(noLink.displayBody == "running 10 late, sorry")
         #expect(noLink.links.isEmpty)
+    }
+
+    @Test("Quick Split starter uses quotient/remainder and reserves 'each' for exact division")
+    func quickSplitUsesQuotientAndRemainder() throws {
+        let langLibrary = try makeLangLibrary()
+
+        func evalQuickSplit(total: Double, people: Double) -> String {
+            var stream = langLibrary.stream()
+            _ = stream.push(LangText(FlintFixtures.starterSplit.program))
+            let result = stream.finish()
+            var store = Store()
+            store.initialize(defaults: result.stateDeclarations, persisted: .empty)
+            _ = store.set("$total", .number(total))
+            _ = store.set("$people", .number(people))
+            let ctx = EvaluationContext(state: store.snapshot, reportError: { _ in })
+            let root = result.evaluateRoot(ctx)
+            return collectElements(named: "Reply", in: root).first?.props["text"]?.stringValue ?? ""
+        }
+
+        #expect(evalQuickSplit(total: 4800, people: 4) == "₹1,200 each")
+        let sevenWay = evalQuickSplit(total: 4800, people: 7)
+        #expect(sevenWay == "5 pay ₹686, 2 pay ₹685")
+        #expect(!sevenWay.contains("each"))
+        #expect(evalQuickSplit(total: 1000, people: 3) == "1 pays ₹334, 2 pay ₹333")
+    }
+
+    @Test("Fixture replies keep canonical case for venue, area, and person names")
+    func fixturesPreserveCanonicalNames() throws {
+        let langLibrary = try makeLangLibrary()
+
+        func evalReply(_ fixture: FlintFixture) -> String {
+            var stream = langLibrary.stream()
+            _ = stream.push(LangText(fixture.program))
+            let result = stream.finish()
+            var store = Store()
+            store.initialize(defaults: result.stateDeclarations, persisted: .empty)
+            let ctx = EvaluationContext(state: store.snapshot, reportError: { _ in })
+            let root = result.evaluateRoot(ctx)
+            return collectElements(named: "Reply", in: root).first?.props["text"]?.stringValue ?? ""
+        }
+
+        let dinner = evalReply(FlintFixtures.dinnerIndiranagar)
+        #expect(dinner.contains("at Toit, Indiranagar"))
+        #expect(dinner.hasPrefix("dinner saturday?"))
+
+        let villa = evalReply(FlintFixtures.villaSplit)
+        #expect(villa.contains("Sam ₹2,629"))
+    }
+
+    @Test("PlaceCard accepts trailing optional area without breaking legacy 10-arg programs and trims redundant restaurant suffix")
+    func placeCardAreaAndCategoryCleanup() throws {
+        #expect(PlaceCard.cleanedCategory("South Indian restaurant") == "South Indian")
+        #expect(PlaceCard.cleanedCategory("Rajasthani restaurant") == "Rajasthani")
+        #expect(PlaceCard.cleanedCategory("North Indian restaurants") == "North Indian")
+        #expect(PlaceCard.cleanedCategory("Restaurant") == "Restaurant")
+        #expect(PlaceCard.cleanedCategory("JMJ Apartments, Shop no. 4, Ground floor, 100 Feet Rd") == nil)
+
+        let langLibrary = try makeLangLibrary()
+        let bothForms = #"""
+        root = Screen("Dinner", [rail, reply])
+        $place = "Kota Kachori"
+        c1 = PlaceCard("Kota Kachori", "Rajasthani restaurant", 4.5, "$", true, null, "https://maps.google.com/?q=Kota", true, @Set($place, "Kota Kachori"), "8:30 AM–10:30 PM", "Indira Nagar")
+        c2 = PlaceCard("The Srirangam Cafe", "South Indian restaurant", 4.4, "$", true, null, "https://maps.google.com/?q=Srirangam", false, @Set($place, "The Srirangam Cafe"), "6:30 AM–12 AM")
+        rail = PlaceRail([c1, c2], $place)
+        reply = Reply("dinner at " + $place)
+        """#
+        let parsed = langLibrary.parse(LangText(bothForms))
+        #expect(parsed.meta.errors.isEmpty, "Unexpected parse errors: \(parsed.meta.errors)")
+        var store = Store()
+        store.initialize(defaults: parsed.stateDeclarations, persisted: .empty)
+        let root = parsed.evaluateRoot(EvaluationContext(state: store.snapshot, reportError: { _ in }))
+        let cards = collectElements(named: "PlaceCard", in: root)
+        #expect(cards.count == 2)
+        #expect(cards[0].props["area"]?.stringValue == "Indira Nagar")
+        #expect(cards[1].props["area"]?.stringValue == nil)
+    }
+
+    @Test("Split validation rejects non-finite/oversized values safely and preserves fractional minor units")
+    func splitValidationAndMinorUnits() {
+        let people = ["You", "Riya", "Dev"]
+
+        // Non-finite and oversized inputs never trap and are rejected as invalid.
+        #expect(!FlintSplitMath.isValidSplit(total: .nan, people: people, shares: ["You": 1]))
+        #expect(!FlintSplitMath.isValidSplit(total: .infinity, people: people, shares: ["You": 1]))
+        #expect(!FlintSplitMath.isValidSplit(total: 1e20, people: people, shares: ["You": 1]))
+        #expect(!FlintSplitMath.isValidSplit(total: -50, people: people, shares: ["You": 1]))
+        #expect(!FlintSplitMath.isValidSplit(total: 100, people: people, shares: ["You": .infinity]))
+        #expect(!FlintSplitMath.isValidSplit(total: 100, people: people, shares: ["You": .nan]))
+        #expect(!FlintSplitMath.isValidSplit(total: 100, people: people, shares: ["You": 1e9]))
+        #expect(!FlintSplitMath.isValidSplit(total: 100, people: people, shares: ["You": 0, "Riya": 0, "Dev": 0]))
+
+        #expect(FlintSplitMath.summary(total: .infinity, shares: ["You": 1]) == "")
+        #expect(FlintSplitMath.summary(total: 1e20, shares: ["You": 1]) == "")
+        #expect(FlintSplitMath.compute(total: .nan, people: people, shares: ["You": .infinity]).allSatisfy { $0.minorUnits == 0 })
+        #expect(FlintSplitMath.formatCurrency(.nan) == "—")
+        #expect(FlintSplitMath.formatCurrency(.infinity) == "—")
+
+        // Fractional currency is apportioned in minor units and sums to the exact total.
+        let halfDollar = FlintSplitMath.compute(total: 10.50, people: ["You", "Riya"], shares: ["You": 1, "Riya": 1])
+        #expect(halfDollar.map(\.minorUnits) == [525, 525])
+        #expect(FlintSplitMath.summary(total: 10.50, shares: ["You": 1, "Riya": 1], orderedPeople: ["You", "Riya"], currency: "$") == "You $5.25 · Riya $5.25")
+
+        let centsSplit = FlintSplitMath.compute(total: 10.01, people: people, shares: ["You": 1, "Riya": 1, "Dev": 1])
+        #expect(centsSplit.reduce(0) { $0 + $1.minorUnits } == 1001)
+        #expect(centsSplit.map(\.minorUnits).sorted() == [333, 334, 334])
+    }
+
+    @Test("Streaming layout inspection preserves skeleton slots through mid-stream hand-off")
+    func streamingLayoutPreservesSkeletonSlots() {
+        #expect(!FlintStreamingLayout.hasScreenHeader(in: #"root = Screen("Din"#))
+        #expect(FlintStreamingLayout.hasScreenHeader(in: #"root = Screen("Dinner Saturday", [r"#))
+        #expect(FlintStreamingLayout.expectedBodySlotCount(in: #"root = Screen("Dinner Saturday", [r"#) == 3)
+        #expect(FlintStreamingLayout.expectedBodySlotCount(in: #"root = Screen("Dinner Saturday", [rail, timePick, peopleStep, nudges, reply])"#) == 3)
+        #expect(FlintStreamingLayout.expectedBodySlotCount(in: #"root = Screen("Dinner Saturday", [pollCard, reply])"#) == 1)
+    }
+
+    @Test("Failure copy uses honest update wording after mirroring and Reply resolves surface/override labels")
+    func failureCopyAndReplyLabelResolution() {
+        #expect(
+            FlintCanvas.resolveFailureCopy("Couldn't reach Flint. Your draft is untouched.", isUpdateFailure: true)
+            == "Couldn’t update this plan."
+        )
+        #expect(
+            FlintCanvas.resolveFailureCopy("", isUpdateFailure: false)
+            == "Couldn’t reach Flint. Your draft is untouched."
+        )
+
+        #expect(Reply.resolveButtonLabel(overrideLabel: "Add poll", surface: .messages, isMirroredLive: false, hasPendingLink: false) == "Add poll")
+        #expect(Reply.resolveButtonLabel(overrideLabel: "Add reply", surface: .messages, isMirroredLive: true, hasPendingLink: true) == "Add reply")
+        #expect(Reply.resolveButtonLabel(overrideLabel: nil, surface: .keyboard, isMirroredLive: true, hasPendingLink: true) == "Done · Add Maps")
+        #expect(Reply.resolveButtonLabel(overrideLabel: nil, surface: .keyboard, isMirroredLive: true, hasPendingLink: false) == "Done")
+        #expect(Reply.resolveButtonLabel(overrideLabel: nil, surface: .keyboard, isMirroredLive: false, hasPendingLink: false) == "Insert")
+        #expect(Reply.resolveButtonLabel(overrideLabel: nil, surface: .messages, isMirroredLive: false, hasPendingLink: false) == "Add reply")
+        #expect(Reply.resolveButtonLabel(overrideLabel: nil, surface: .app, isMirroredLive: false, hasPendingLink: false) == "Send")
+    }
+
+    @Test("Remote image loader enforces hard streaming byte cap, ImageIO downsampling, and decode concurrency cap")
+    func remoteImageLoaderBoundsMemoryAndConcurrency() async throws {
+        // 1. ImageIO downsampling shrinks a 1000x800 image to <= 160px without decoding full size into a canvas.
+        let pngData = try #require(makeSyntheticPNG(width: 1000, height: 800))
+        let thumb = try await FlintRemoteImageLoader.decodeThumbnail(data: pngData, maxPixelSize: 160)
+        #expect(thumb.width <= 160 && thumb.height <= 160)
+        #expect(thumb.width > 0 && thumb.height > 0)
+
+        // 2. Hard byte cap rejects oversized streamed payloads.
+        let oversized = Data(repeating: 0xAB, count: 4096)
+        MockImageURLProtocol.payload = oversized
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockImageURLProtocol.self]
+        let mockSession = URLSession(configuration: config)
+        let req = URLRequest(url: URL(string: "https://flint.test/poster.png")!)
+        await #expect(throws: FlintRemoteImageLoader.LoadError.payloadTooLarge) {
+            _ = try await FlintRemoteImageLoader.fetchBoundedData(for: req, maxBytes: 1024, urlSession: mockSession)
+        }
+        let okData = try await FlintRemoteImageLoader.fetchBoundedData(for: req, maxBytes: 8192, urlSession: mockSession)
+        #expect(okData.count == 4096)
+
+        // 3. Concurrency limiter caps simultaneous decodes to maxConcurrent (2).
+        let limiter = FlintImageDecodeLimiter(maxConcurrent: 2)
+        let tracker = ConcurrencyTracker()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<6 {
+                group.addTask {
+                    try await limiter.withPermit {
+                        await tracker.enter()
+                        try await Task.sleep(for: .milliseconds(25))
+                        await tracker.leave()
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        #expect(await tracker.peak <= 2)
+    }
+
+    @MainActor
+    @Test("Opening the Late starter twice syncs session.replyText both times without recreating FlintCanvas")
+    func openingLateStarterTwiceSyncsReplyBothTimes() async throws {
+        let session = FlintSession(engine: .replay())
+        let canvas = FlintCanvas(session: session, onSend: { _ in })
+
+        #if canImport(AppKit)
+        let host = NSHostingView(rootView: canvas)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 430),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: 390, height: 430)
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        #elseif canImport(UIKit)
+        let host = UIHostingController(rootView: canvas)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 430))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        #endif
+
+        func pumpUntilReplyEquals(_ expected: String, timeoutSeconds: Double = 3.0) async -> Bool {
+            let deadline = ContinuousClock.now + .seconds(timeoutSeconds)
+            while ContinuousClock.now < deadline {
+                #if canImport(AppKit)
+                host.layoutSubtreeIfNeeded()
+                #elseif canImport(UIKit)
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+                #endif
+                if session.replyText == expected { return true }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return session.replyText == expected
+        }
+
+        // First open of Late starter
+        session.open(FlintStarters.late, surface: .keyboard)
+        #expect(await pumpUntilReplyEquals("running 10 late, sorry"))
+
+        // Second immediate open (done -> done skipping idle in SwiftUI) clears replyText and must resync!
+        session.open(FlintStarters.late, surface: .keyboard)
+        #expect(session.replyText == "")
+        #expect(await pumpUntilReplyEquals("running 10 late, sorry"))
     }
 
     @Test("State preserver keeps same-named compatible bindings across nudge refinements")
@@ -277,4 +509,70 @@ struct ComponentsTests {
             break
         }
     }
+
+    private func makeSyntheticPNG(width: Int, height: Int) -> Data? {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.setFillColor(red: 1.0, green: 0.35, blue: 0.12, alpha: 1.0)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let cgImage = ctx.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(dest, cgImage, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return data as Data
+    }
+}
+
+private actor ConcurrencyTracker {
+    private var current = 0
+    private(set) var peak = 0
+
+    func enter() {
+        current += 1
+        if current > peak { peak = current }
+    }
+
+    func leave() {
+        current -= 1
+    }
+}
+
+private final class MockImageURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var payload = Data()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        // Deliver in chunks without Content-Length so the streaming byte cap is exercised directly.
+        let data = Self.payload
+        let chunkSize = 512
+        var offset = 0
+        while offset < data.count {
+            let end = min(data.count, offset + chunkSize)
+            client?.urlProtocol(self, didLoad: data[offset..<end])
+            offset = end
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

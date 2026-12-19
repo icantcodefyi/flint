@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -115,28 +116,179 @@ final class FlintImageCache {
     static let shared = FlintImageCache()
 
     #if canImport(UIKit)
-    private let cache: NSCache<NSURL, UIImage> = {
-        let c = NSCache<NSURL, UIImage>()
+    private let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
         c.countLimit = 24
         c.totalCostLimit = 6 * 1024 * 1024 // 6 MB cap
         return c
     }()
 
-    func image(for url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
-    func insert(_ image: UIImage, for url: URL) {
-        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-        cache.setObject(image, forKey: url as NSURL, cost: cost)
+    func image(for key: String) -> UIImage? { cache.object(forKey: key as NSString) }
+    func insert(_ image: UIImage, for key: String) {
+        let cost = max(1, Int(image.size.width * image.size.height * image.scale * image.scale * 4))
+        cache.setObject(image, forKey: key as NSString, cost: cost)
     }
     #elseif canImport(AppKit)
-    private let cache: NSCache<NSURL, NSImage> = {
-        let c = NSCache<NSURL, NSImage>()
+    private let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
         c.countLimit = 24
         return c
     }()
 
-    func image(for url: URL) -> NSImage? { cache.object(forKey: url as NSURL) }
-    func insert(_ image: NSImage, for url: URL) { cache.setObject(image, forKey: url as NSURL) }
+    func image(for key: String) -> NSImage? { cache.object(forKey: key as NSString) }
+    func insert(_ image: NSImage, for key: String) { cache.setObject(image, forKey: key as NSString) }
     #endif
+}
+
+/// Bounds concurrent off-main-actor ImageIO thumbnail decodes so keyboard extension memory stays low.
+actor FlintImageDecodeLimiter {
+    static let shared = FlintImageDecodeLimiter(maxConcurrent: 2)
+
+    private let maxConcurrent: Int
+    private var activeCount = 0
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    init(maxConcurrent: Int) {
+        self.maxConcurrent = max(1, maxConcurrent)
+    }
+
+    func withPermit<T: Sendable>(_ operation: @Sendable () async throws -> T) async throws -> T {
+        try await acquire()
+        defer { release() }
+        return try await operation()
+    }
+
+    private func acquire() async throws {
+        try Task.checkCancellation()
+        if activeCount < maxConcurrent {
+            activeCount += 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                waiters.append((id, continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id: id) }
+        }
+    }
+
+    private func cancelWaiter(id: UUID) {
+        guard let idx = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: idx)
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        while !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            next.continuation.resume()
+            return
+        }
+        activeCount = max(0, activeCount - 1)
+    }
+}
+
+/// Streaming download with a hard byte cap enforced as chunks arrive (never buffers unbounded payloads),
+/// plus off-main-actor ImageIO downsampling at exact target pixel dimensions.
+enum FlintRemoteImageLoader {
+    static let maxBytes = 2 * 1024 * 1024
+
+    enum LoadError: Error, Equatable {
+        case invalidStatus
+        case payloadTooLarge
+        case decodeFailed
+    }
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 12
+        config.httpMaximumConnectionsPerHost = 3
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
+    /// Streams `request` with a strict byte cap checked on response headers AND every incoming chunk.
+    static func fetchBoundedData(
+        for request: URLRequest,
+        maxBytes: Int = maxBytes,
+        urlSession: URLSession? = nil
+    ) async throws -> Data {
+        try Task.checkCancellation()
+        let activeSession = urlSession ?? session
+        let (asyncBytes, response) = try await activeSession.bytes(for: request)
+        defer { asyncBytes.task.cancel() }
+
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw LoadError.invalidStatus
+        }
+        if response.expectedContentLength > Int64(maxBytes) {
+            throw LoadError.payloadTooLarge
+        }
+
+        let initialCapacity = response.expectedContentLength > 0
+            ? min(Int(response.expectedContentLength), maxBytes)
+            : 0
+        var buffer = Data()
+        if initialCapacity > 0 {
+            buffer.reserveCapacity(initialCapacity)
+        }
+
+        var iterator = asyncBytes.makeAsyncIterator()
+        while let byte = try await iterator.next() {
+            try Task.checkCancellation()
+            if buffer.count >= maxBytes {
+                throw LoadError.payloadTooLarge
+            }
+            buffer.append(byte)
+        }
+        try Task.checkCancellation()
+        return buffer
+    }
+
+    /// Downsamples image bytes off the main actor using ImageIO without decoding the full-resolution bitmap.
+    static func downsampleCGImage(data: Data, maxPixelSize: Int) -> CGImage? {
+        guard !data.isEmpty, maxPixelSize > 0 else { return nil }
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary)
+    }
+
+    /// Runs ImageIO downsampling on a detached utility task bounded by `FlintImageDecodeLimiter`.
+    static func decodeThumbnail(
+        data: Data,
+        maxPixelSize: Int,
+        limiter: FlintImageDecodeLimiter = .shared
+    ) async throws -> CGImage {
+        try Task.checkCancellation()
+        return try await limiter.withPermit {
+            try Task.checkCancellation()
+            return try await Task.detached(priority: .utility) {
+                try Task.checkCancellation()
+                guard let cgImage = downsampleCGImage(data: data, maxPixelSize: maxPixelSize) else {
+                    throw LoadError.decodeFailed
+                }
+                try Task.checkCancellation()
+                return cgImage
+            }.value
+        }
+    }
 }
 
 /// Compact, memory-safe remote thumbnail with calm system placeholder and fallback glyph.
@@ -147,12 +299,22 @@ struct FlintThumbnail: View {
     let height: CGFloat
     var cornerRadius: CGFloat = 10
 
+    @Environment(\.displayScale) private var displayScale
+
     #if canImport(UIKit)
     @State private var loadedImage: UIImage?
     #elseif canImport(AppKit)
     @State private var loadedImage: NSImage?
     #endif
     @State private var failed = false
+
+    private var targetPixelSize: Int {
+        max(1, Int(ceil(max(width, height) * max(1, displayScale))))
+    }
+
+    private var taskKey: String {
+        "\(urlString ?? "")|\(targetPixelSize)"
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -183,7 +345,7 @@ struct FlintThumbnail: View {
         .overlay {
             shape.strokeBorder(FlintTheme.separator.opacity(0.25), lineWidth: 0.5)
         }
-        .task(id: urlString) {
+        .task(id: taskKey) {
             await loadIfNeeded()
         }
     }
@@ -195,7 +357,15 @@ struct FlintThumbnail: View {
     }
 
     private func loadIfNeeded() async {
-        guard let raw = urlString?.trimmingCharacters(in: .whitespacesAndNewlines),
+        // Always reset stale image and error state when the URL or target size changes.
+        loadedImage = nil
+        failed = false
+
+        let requestedURLString = urlString
+        let pixelSize = targetPixelSize
+        let scale = max(1, displayScale)
+
+        guard let raw = requestedURLString?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty,
               let url = URL(string: raw),
               let scheme = url.scheme?.lowercased(),
@@ -205,54 +375,44 @@ struct FlintThumbnail: View {
             return
         }
 
-        if let cached = FlintImageCache.shared.image(for: url) {
+        let cacheKey = "\(url.absoluteString)#\(pixelSize)"
+        if let cached = FlintImageCache.shared.image(for: cacheKey) {
+            guard !Task.isCancelled, urlString == requestedURLString else { return }
             loadedImage = cached
             return
         }
 
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
-        request.cachePolicy = .returnCacheDataElseLoad
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  data.count <= 2 * 1024 * 1024 // refuse huge payloads in keyboard extension
-            else {
-                failed = true
-                return
-            }
+            let data = try await FlintRemoteImageLoader.fetchBoundedData(for: request)
+            guard !Task.isCancelled, urlString == requestedURLString else { return }
+
+            let cgImage = try await FlintRemoteImageLoader.decodeThumbnail(
+                data: data,
+                maxPixelSize: pixelSize
+            )
+            guard !Task.isCancelled, urlString == requestedURLString else { return }
+
             #if canImport(UIKit)
-            if let img = downsampleUIImage(data: data, maxDimension: max(width, height) * 3) {
-                FlintImageCache.shared.insert(img, for: url)
-                loadedImage = img
-            } else {
-                failed = true
-            }
+            let image = UIImage(cgImage: cgImage, scale: scale, orientation: .up)
             #elseif canImport(AppKit)
-            if let img = NSImage(data: data) {
-                FlintImageCache.shared.insert(img, for: url)
-                loadedImage = img
-            } else {
-                failed = true
-            }
+            let image = NSImage(
+                cgImage: cgImage,
+                size: NSSize(
+                    width: CGFloat(cgImage.width) / scale,
+                    height: CGFloat(cgImage.height) / scale
+                )
+            )
             #endif
+            FlintImageCache.shared.insert(image, for: cacheKey)
+            loadedImage = image
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled, urlString == requestedURLString else { return }
             failed = true
         }
     }
-
-    #if canImport(UIKit)
-    private nonisolated func downsampleUIImage(data: Data, maxDimension: CGFloat) -> UIImage? {
-        guard let image = UIImage(data: data) else { return nil }
-        let maxSide = max(image.size.width, image.size.height)
-        guard maxSide > maxDimension, maxSide > 0 else { return image }
-        let scale = maxDimension / maxSide
-        let newSize = CGSize(width: floor(image.size.width * scale), height: floor(image.size.height * scale))
-        let renderer = UIGraphicsImageRenderer(size: newSize)
-        return renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: newSize))
-        }
-    }
-    #endif
 }

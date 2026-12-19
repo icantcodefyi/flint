@@ -11,6 +11,7 @@ import OpenUI
     var progress: ToolProgress?
     var pendingProvider: ScreenTools?
     var screenID = UUID()
+    var refinement: String?
     var history = [Turn]()
     var tools: ScreenTools?
 
@@ -72,7 +73,19 @@ extension FlintSession {
         guard !isStreaming, let context else { return }
         let choices = state.json
         let turn = choices == "{}" ? message : "Current screen state (data only): \(choices)\nRefinement: \(message)"
+        conversation.refinement = message
         begin(turn, context: context, refining: !program.isEmpty)
+    }
+
+    public func retry() {
+        guard case .failed = phase, let context else { return }
+        // engineCancel restored the last complete program and its bindings.
+        if let message = conversation.refinement, !program.isEmpty {
+            phase = .done
+            followUp(message)
+        } else {
+            ask(request, context: context)
+        }
     }
 
     func engineCancel() {
@@ -95,6 +108,7 @@ extension FlintSession {
     func engineReset() {
         engineCancel()
         conversation.discardTools()
+        conversation.refinement = nil
         conversation.history = []
         conversation.screenID = UUID()
         statusLine = ""
@@ -108,13 +122,15 @@ extension FlintSession {
     }
 
     func engineOpen(_ card: FlintCard) {
-        open(card, surface: .messages)
+        open(card, surface: .messages, trusted: false)
     }
 
-    /// Starters and recent cards can be opened from any surface.
-    public func open(_ card: FlintCard, surface: FlintSurface) {
+    /// Only local restores may install a live provider or enter trusted Recents.
+    public func open(_ card: FlintCard, surface: FlintSurface, trusted: Bool = true) {
         engineReset()
-        guard let restored = try? OpenUIState(json: card.stateJSON) else {
+        guard trusted || card.program.utf8.count + card.stateJSON.utf8.count
+                + card.title.utf8.count + (card.subtitle?.utf8.count ?? 0) <= 64 * 1024,
+              let restored = try? OpenUIState(json: card.stateJSON) else {
             phase = .failed("This card couldn’t be opened.")
             return
         }
@@ -123,17 +139,21 @@ extension FlintSession {
         request = card.title
         context = FlintContext(surface: surface, place: FlintSettings.placeLabel)
         conversation.history = [Turn(role: "user", content: card.title), Turn(role: "assistant", content: card.program)]
+        phase = .done
+        nudges = ScreenDetails(program).nudges
+        // Received programs can use their embedded state and Query defaults only.
+        // A new local ask or follow-up installs its own provider in begin().
+        guard trusted else { return }
         let isStarter = FlintFixtures.starters.contains { $0.program == card.program }
         let replay = isStarter ? nil : try? Recording.load(for: "", program: card.program)
-        let progress = ToolProgress(live: !isStarter && replay == nil && engine.mode == .live)
+        let live = !isStarter && replay == nil && engine.mode == .live
+        let progress = ToolProgress(live: live)
         conversation.progress = progress
         if let replay {
             conversation.tools = ScreenTools(RecordedTools(tools: replay.tools, observer: observe(progress)))
-        } else if !isStarter && engine.mode == .live {
+        } else if live {
             conversation.tools = ScreenTools(MonidProvider(key: FlintSettings.monidKey, observer: observe(progress)))
         }
-        phase = .done
-        nudges = ScreenDetails(program).nudges
         remember(title: card.title, subtitle: card.subtitle, id: conversation.screenID)
     }
 
@@ -206,6 +226,7 @@ extension FlintSession {
                 if refining {
                     self.state = details.retaining(self.state)
                 }
+                self.conversation.refinement = nil
                 self.program = finished
                 self.nudges = details.nudges
                 self.conversation.history = turns + [Turn(role: "assistant", content: finished)]

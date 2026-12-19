@@ -51,6 +51,8 @@ struct Screen: View {
     var subtitle: String?
 
     @Environment(\.flintBridge) private var bridge
+    @Environment(\.openUIIsStreaming) private var isStreaming
+    @Environment(\.flintExpectedBodySlotCount) private var expectedBodySlots
 
     private var bodyChildren: [OpenUIEntry] {
         children.filter { entry in
@@ -70,6 +72,13 @@ struct Screen: View {
         }
     }
 
+    private var remainingSkeletonSlotIndices: Range<Int> {
+        let target = max(1, min(3, expectedBodySlots))
+        let filled = bodyChildren.count
+        guard isStreaming, filled < target else { return 0..<0 }
+        return filled..<target
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
@@ -79,7 +88,10 @@ struct Screen: View {
 
                     ForEach(bodyChildren.indices, id: \.self) { index in
                         let entry = bodyChildren[index]
-                        if isEdgeToEdge(entry) {
+                        if isRail(entry) {
+                            // Rails own their own skeleton-to-card hand-off so they never blink out on mount.
+                            entry
+                        } else if isEdgeToEdge(entry) {
                             entry
                                 .flintStreamingReveal(staggerIndex: index)
                         } else {
@@ -87,6 +99,10 @@ struct Screen: View {
                                 .padding(.horizontal, FlintTheme.Spacing.canvasInset)
                                 .flintStreamingReveal(staggerIndex: index)
                         }
+                    }
+
+                    ForEach(remainingSkeletonSlotIndices, id: \.self) { slot in
+                        FlintSkeletonSlots.bodySlot(at: slot)
                     }
                 }
                 .padding(.top, 8)
@@ -100,9 +116,14 @@ struct Screen: View {
                 pinnedReply
                     .environment(\.flintInsidePinnedDock, true)
                     .flintStreamingReveal()
+            } else if isStreaming {
+                FlintSkeletonSlots.replyDockSlot()
             }
         }
         .background(FlintTheme.canvasBackground)
+        .onAppear {
+            bridge?.markScreenMounted()
+        }
         .onChange(of: title, initial: true) { _, newTitle in
             bridge?.updateScreen(title: newTitle, subtitle: subtitle)
         }
@@ -128,6 +149,11 @@ struct Screen: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func isRail(_ entry: OpenUIEntry) -> Bool {
+        guard case .child(let child) = entry else { return false }
+        return child.typeName == "PlaceRail" || child.typeName == "OptionRail"
     }
 
     private func isEdgeToEdge(_ entry: OpenUIEntry) -> Bool {
@@ -213,7 +239,7 @@ struct FlintText: View {
         switch style {
         case .title, .headline, .body: return FlintTheme.labelPrimary
         case .muted: return FlintTheme.labelSecondary
-        case .accent: return FlintTheme.accent
+        case .accent: return FlintTheme.accentText
         }
     }
 }
